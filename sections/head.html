@@ -631,7 +631,8 @@
          flow_css), on the face and on every hero side alike. */
       .h-section > .face,
       .hero__tagline > .face,
-      .hero__tagline > .side > span {
+      .hero__tagline > .side,
+      .hero__tagline.is-wave > .side > span {
         display: block;
         -webkit-background-clip: text;
         background-clip: text;
@@ -699,16 +700,16 @@
         --side-step: calc(var(--wave-peak) / var(--side-n));
       }
       /* Layer k shows over the middle 2 * --w of each wavelength tile (the
-         crest sits at the tile's centre), its ends faded over --wave-edge.
-         The two values the script writes every frame are registered as not
-         inherited and written on each .side wrapper, whose inner span holds
-         the fill: a value inherited into the filled spans would restyle
-         their flow-fill backgrounds every frame (31 ms a frame measured in
-         headless Chrome, against 0.6 ms this way). Each filled span is its
-         own composited layer while the wave runs (will-change), drawn once,
-         so a frame redraws only the masks: in headless Chrome with software
-         drawing the frame rate fell to 15 a second without it and holds 60
-         with it, at the price of one hero-sized layer per side in memory. */
+         crest sits at the tile's centre), its ends faded over --wave-edge or
+         over --w where that is narrower, so a band narrows to nothing; a
+         layer the wave reaches nowhere is marked data-dry and hidden. While
+         .is-wave the fill sits on the inner span, not on the .side wrapper:
+         the two values the script writes every frame are registered as not
+         inherited and written on the wrappers, so a frame restyles only the
+         masks and never the flow-fill backgrounds, whose restyle is the
+         costly part. While the wave animates (.is-wave-running) each filled
+         span is its own composited layer, drawn once, so a frame redraws
+         only the masks; the layers are released when it stops. */
       @property --wave-phase {
         syntax: "<number>";
         inherits: false;
@@ -720,13 +721,15 @@
         initial-value: 0%;
       }
       .hero__tagline.is-wave > .side {
+        --e: min(var(--wave-edge), var(--w));
         --m: linear-gradient(
           90deg,
-          transparent calc(50% - var(--w) - var(--wave-edge)),
-          #000 calc(50% - var(--w) + var(--wave-edge)),
-          #000 calc(50% + var(--w) - var(--wave-edge)),
-          transparent calc(50% + var(--w) + var(--wave-edge))
+          transparent calc(50% - var(--w) - var(--e)),
+          #000 calc(50% - var(--w) + var(--e)),
+          #000 calc(50% + var(--w) - var(--e)),
+          transparent calc(50% + var(--w) + var(--e))
         );
+        background-image: none;
         -webkit-mask-image: var(--m);
         mask-image: var(--m);
         -webkit-mask-size: var(--wave-length) 100%;
@@ -736,7 +739,10 @@
         -webkit-mask-position: calc(var(--wave-length) * var(--wave-phase)) 0;
         mask-position: calc(var(--wave-length) * var(--wave-phase)) 0;
       }
-      .hero__tagline.is-wave > .side > span {
+      .hero__tagline.is-wave > .side[data-dry] {
+        visibility: hidden;
+      }
+      .hero__tagline.is-wave-running > .side > span {
         will-change: transform;
       }
       .hero__tagline > .side {
@@ -748,7 +754,8 @@
         /* the light sits upper left, a little higher than 45 degrees */
         transform: translate(calc(var(--k) * var(--side-step)), calc(var(--k) * var(--side-step) * 0.8));
       }
-      .hero__tagline > .side > span {
+      .hero__tagline > .side,
+      .hero__tagline.is-wave > .side > span {
         background-image:
           linear-gradient(rgba(var(--side-veil-rgb), var(--a)), rgba(var(--side-veil-rgb), var(--a))),
           var(--flow-image),

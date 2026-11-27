@@ -230,9 +230,13 @@ python3 build.py --check      # Dry run: validate YAML keys match template place
   (em), `--wave-length` and `--wave-speed` (em, em a second), `--wave-mode` (travelling or
   standing) and `--wave-edge` (the fade at each end of a layer's stretch). The values written
   every frame (`--wave-phase`, `--w`) are registered with `@property` as not inherited and
-  written on the wrappers, and the filled spans are composited layers while the wave runs, so
-  a frame restyles and redraws only the masks. Reduced-motion visitors get the still stack of
-  `--side-depth`; without the script the hero shows the face alone. Body text (`.prose`) uses
+  written on the wrappers, so a frame restyles only the masks. `.is-wave` follows the motion
+  setting and carries the masks, the wave depth and the fill on the inner spans;
+  `.is-wave-running` follows whether the wave animates (in view, tab visible) and makes the
+  filled spans composited layers, released when it stops. Layer k counts as reached once the
+  depth passes k - 1/2 steps, so the outermost layer shows at the crest. Reduced-motion
+  visitors get the still stack of `--side-depth`, the same pixels as before the wave; without
+  the script the hero shows the face alone. Body text (`.prose`) uses
   Source Code Pro.
 - All images live in `assets/images/` with descriptive kebab-case names. Every `<img>` carries
   explicit `width`/`height` (intrinsic pixels) so reveals and late media don't cause layout

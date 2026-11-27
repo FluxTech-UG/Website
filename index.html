@@ -689,7 +689,8 @@
          flow_css), on the face and on every hero side alike. */
       .h-section > .face,
       .hero__tagline > .face,
-      .hero__tagline > .side > span {
+      .hero__tagline > .side,
+      .hero__tagline.is-wave > .side > span {
         display: block;
         -webkit-background-clip: text;
         background-clip: text;
@@ -757,16 +758,16 @@
         --side-step: calc(var(--wave-peak) / var(--side-n));
       }
       /* Layer k shows over the middle 2 * --w of each wavelength tile (the
-         crest sits at the tile's centre), its ends faded over --wave-edge.
-         The two values the script writes every frame are registered as not
-         inherited and written on each .side wrapper, whose inner span holds
-         the fill: a value inherited into the filled spans would restyle
-         their flow-fill backgrounds every frame (31 ms a frame measured in
-         headless Chrome, against 0.6 ms this way). Each filled span is its
-         own composited layer while the wave runs (will-change), drawn once,
-         so a frame redraws only the masks: in headless Chrome with software
-         drawing the frame rate fell to 15 a second without it and holds 60
-         with it, at the price of one hero-sized layer per side in memory. */
+         crest sits at the tile's centre), its ends faded over --wave-edge or
+         over --w where that is narrower, so a band narrows to nothing; a
+         layer the wave reaches nowhere is marked data-dry and hidden. While
+         .is-wave the fill sits on the inner span, not on the .side wrapper:
+         the two values the script writes every frame are registered as not
+         inherited and written on the wrappers, so a frame restyles only the
+         masks and never the flow-fill backgrounds, whose restyle is the
+         costly part. While the wave animates (.is-wave-running) each filled
+         span is its own composited layer, drawn once, so a frame redraws
+         only the masks; the layers are released when it stops. */
       @property --wave-phase {
         syntax: "<number>";
         inherits: false;
@@ -778,13 +779,15 @@
         initial-value: 0%;
       }
       .hero__tagline.is-wave > .side {
+        --e: min(var(--wave-edge), var(--w));
         --m: linear-gradient(
           90deg,
-          transparent calc(50% - var(--w) - var(--wave-edge)),
-          #000 calc(50% - var(--w) + var(--wave-edge)),
-          #000 calc(50% + var(--w) - var(--wave-edge)),
-          transparent calc(50% + var(--w) + var(--wave-edge))
+          transparent calc(50% - var(--w) - var(--e)),
+          #000 calc(50% - var(--w) + var(--e)),
+          #000 calc(50% + var(--w) - var(--e)),
+          transparent calc(50% + var(--w) + var(--e))
         );
+        background-image: none;
         -webkit-mask-image: var(--m);
         mask-image: var(--m);
         -webkit-mask-size: var(--wave-length) 100%;
@@ -794,7 +797,10 @@
         -webkit-mask-position: calc(var(--wave-length) * var(--wave-phase)) 0;
         mask-position: calc(var(--wave-length) * var(--wave-phase)) 0;
       }
-      .hero__tagline.is-wave > .side > span {
+      .hero__tagline.is-wave > .side[data-dry] {
+        visibility: hidden;
+      }
+      .hero__tagline.is-wave-running > .side > span {
         will-change: transform;
       }
       .hero__tagline > .side {
@@ -806,7 +812,8 @@
         /* the light sits upper left, a little higher than 45 degrees */
         transform: translate(calc(var(--k) * var(--side-step)), calc(var(--k) * var(--side-step) * 0.8));
       }
-      .hero__tagline > .side > span {
+      .hero__tagline > .side,
+      .hero__tagline.is-wave > .side > span {
         background-image:
           linear-gradient(rgba(var(--side-veil-rgb), var(--a)), rgba(var(--side-veil-rgb), var(--a))),
           var(--flow-image),
@@ -2468,20 +2475,21 @@
          --wave-peak, with p = cos(2 pi (x / L - f t)) travelling or
          cos(2 pi x / L) cos(2 pi f t) standing (L the wavelength, f =
          speed / L). Layer k (at depth k * peak / n) shows only where the
-         depth reaches it: over a centred stretch of each wavelength tile of
+         depth passes (k - 1/2) * peak / n: over a centred stretch of each wavelength tile of
          half-width acos(c) / 2 pi, c the layer's level on the -1..1 scale
          (divided by |cos 2 pi f t| when standing, the tile shifted half a
          wavelength while that cosine is negative). Per frame the script
          writes --wave-phase (travelling) or --w and the half-wavelength
          shift (standing) on each side wrapper, values head.html registers
          as not inherited, so only the wrappers' masks change and the filled
-         spans inside them are not restyled. Every tunable is a custom
+         spans inside them are not restyled. .is-wave follows the motion
+         setting (masks and wave depth); .is-wave-running follows whether
+         the wave is animating (the composited layers). Every tunable is a custom
          property on .hero__tagline in head.html, read here so the CSS stays
          the one place they live.
          ------------------------------------------------------------------- */
       (function () {
         "use strict";
-        /* hero-block:start */
         function heroBlock(hero) {
           var style = getComputedStyle(hero);
           function raw(name) {
@@ -2526,7 +2534,9 @@
             side.style.setProperty("--a", (near + (far - near) * Math.pow(t, curve)).toFixed(3));
             hero.insertBefore(side, face);
             sides[k - 1] = side;
-            level[k - 1] = ((k * peak) / SIDES - mid) / amp;
+            /* layer k sits k steps deep and counts as reached once the depth passes k - 1/2
+               steps (the nearest layer), so the outermost layer shows at the crest */
+            level[k - 1] = (((k - 0.5) * peak) / SIDES - mid) / amp;
           }
 
           /* scale: the wave's amplitude now as a share of its full swing */
@@ -2537,9 +2547,10 @@
               w = Math.round(w * 100) / 100;
               if (w === lastW[i]) continue;
               lastW[i] = w;
-              /* a layer the wave reaches everywhere gets its edges pushed out of the tile */
+              /* a layer the wave reaches everywhere gets its edges pushed out of the tile;
+                 one it reaches nowhere is marked dry, which the CSS hides only while .is-wave */
               sides[i].style.setProperty("--w", (w >= 50 ? 60 : w) + "%");
-              sides[i].style.visibility = w === 0 ? "hidden" : "";
+              sides[i].toggleAttribute("data-dry", w === 0);
             }
           }
           var lastPhase = null;
@@ -2565,8 +2576,9 @@
           }
           function update() {
             var motion = !reduce.matches;
-            hero.classList.toggle("is-wave", motion);
             var run = motion && inView && document.visibilityState === "visible";
+            hero.classList.toggle("is-wave", motion);
+            hero.classList.toggle("is-wave-running", run);
             if (run && !raf) {
               raf = requestAnimationFrame(frame);
             } else if (!run && raf) {
@@ -2576,30 +2588,16 @@
           }
           setWidths(1);
           setPhase(0);
-          var io = null;
           if (!inView) {
-            io = new IntersectionObserver(function (entries) {
+            new IntersectionObserver(function (entries) {
               inView = entries[entries.length - 1].isIntersecting;
               update();
-            });
-            io.observe(hero);
+            }).observe(hero);
           }
           document.addEventListener("visibilitychange", update);
           reduce.addEventListener("change", update);
           update();
-
-          /* undo everything (the tuning page calls this before a new setting) */
-          return function stop() {
-            if (raf) cancelAnimationFrame(raf);
-            raf = 0;
-            if (io) io.disconnect();
-            document.removeEventListener("visibilitychange", update);
-            reduce.removeEventListener("change", update);
-            sides.forEach(function (s) { s.remove(); });
-            hero.classList.remove("is-wave");
-          };
         }
-        /* hero-block:end */
         var hero = document.querySelector(".hero__tagline[data-text]");
         if (hero) heroBlock(hero);
       })();
