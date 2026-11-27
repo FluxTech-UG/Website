@@ -57,7 +57,7 @@ flux-tech.de/
 │   └── closing.html       # Closes </main>, site footer + credits, back-to-top, shared video
 │                          #   lightbox, and ALL the page JS (scroll-spy, reveal, nav, etc.)
 ├── index.html             # Built output, served by GitHub Pages. NEVER edit directly
-├── .gitignore             # The icon pages (assets/images/*.png.html) and __pycache__/
+├── .gitignore             # The icon pages (assets/images/*.png.html), index.shot.html, __pycache__/
 └── assets/
     └── images/            # Logo, headshots, IEA chart, partner logos, icons, diagrams
 ```
@@ -145,10 +145,22 @@ Reveals fire once via `IntersectionObserver` (then unobserve) and animate only
 `opacity`/`transform`. The `<html>` element gets a `.js` class from a tiny inline script in
 `head.html` before first paint.
 
-Screenshots of this page (`shot`): the input is the file path alone, no `#fragment`. A reveal
-fires only inside the viewport minus its bottom tenth, so a section below the fold is captured
-with `--height` taller than the whole page (15000 px covers it, with `--wait-ms 2500`); a
-`--full-page` capture shows every unrevealed section blank.
+Screenshots of this page (`shot`): the built page's Google Fonts `<link>` cannot load from
+the sandbox and `shot` refuses a page whose stylesheet or font does not load, so a capture is
+taken of the screenshot copy, `index.shot.html`: the built page with its web-font links
+removed and nothing else changed, written beside `index.html` (so its relative asset paths
+resolve) by `build.py --shot-copy` and git-ignored, never served. It shows fallback fonts in
+place of Poppins and Source Code Pro. The pair, each its own command:
+
+```bash
+python3 <repo>/build.py --shot-copy
+/Users/johntherrien/.fluxtech-outside/tools/shot <repo>/index.shot.html <out.png> --height 15000 --wait-ms 2500
+```
+
+The input is the file path alone, no `#fragment`. A reveal fires only inside the viewport
+minus its bottom tenth, so a section below the fold is captured with `--height` taller than
+the whole page (15000 px covers it, with `--wait-ms 2500`); a `--full-page` capture shows
+every unrevealed section blank.
 
 The paper-wrinkle texture on every section moves like a fluid at its critical point. The
 last script in `closing.html` runs one simulation for the page (a spectral Langevin model of
@@ -194,7 +206,11 @@ python3 build.py --html-only  # The same as a plain run (the family's callers na
 python3 build.py --check      # Dry run: validate YAML keys match template placeholders
                               # and block copy holding a FORBIDDEN_PHRASES entry (build.py):
                               # patent wording that is false until the filing exists
+python3 build.py --shot-copy  # Also write index.shot.html, the copy without web fonts for shot
 ```
+
+`build.py` reads its inputs and writes its outputs beside itself, so it runs the same from
+any working folder (`python3 <repo>/build.py`).
 
 ## Conventions
 

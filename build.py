@@ -18,6 +18,10 @@ Usage:
     python3 build.py --html-only  # The same as a plain run (the family's callers name the flag)
     python3 build.py --check      # Dry run: validate YAML keys match template placeholders
                                   # and that no content value holds a FORBIDDEN_PHRASES entry
+    python3 build.py --shot-copy  # Also write SHOT_COPY, index.html without its web-font links
+
+Every input and output path is taken from the folder this script sits in (ROOT), so a run
+from any working folder writes the same files.
 """
 
 import argparse
@@ -47,7 +51,21 @@ SECTION_ORDER = [
     "closing",
 ]
 
-SECTIONS_DIR = "sections"
+# The repo root: the folder this script sits in. Every input and output path hangs off it.
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SECTIONS_DIR = os.path.join(ROOT, "sections")
+IMAGES_DIR = os.path.join(ROOT, "assets", "images")
+INDEX_HTML = os.path.join(ROOT, "index.html")
+
+# The screenshot copy (--shot-copy): index.html with its web-font links removed, because
+# the installed `shot` refuses a page whose stylesheet or font does not load and the
+# sandbox cannot reach the font hosts. It sits beside index.html so its relative asset
+# references resolve; it is git-ignored, so the Pages deploy (the tracked files of main)
+# never serves it. WEB_FONT_LINK matches a <link> to either Google Fonts host (the
+# stylesheet and any preconnect) with its line's indent and newline.
+SHOT_COPY = os.path.join(ROOT, "index.shot.html")
+WEB_FONT_LINK = re.compile(
+    r'[ \t]*<link\b[^>]*\bhref="https://fonts\.(?:googleapis|gstatic)\.com[^"]*"[^>]*>[ \t]*\n?')
 
 # The flow fill (fluxstyle.flow_css): the logo's fractal flow pattern laid over the brand
 # gradient on the hero line, the section headings, the primary button, the step circles,
@@ -174,9 +192,8 @@ def paper_design_js(svg):
 
 def sync_logo_assets():
     """Copy the canonical logo SVGs from fluxstyle into assets/images/."""
-    dest_dir = os.path.join("assets", "images")
     for variant, filename in LOGO_VARIANTS.items():
-        shutil.copyfile(fluxstyle.logo_path(variant), os.path.join(dest_dir, filename))
+        shutil.copyfile(fluxstyle.logo_path(variant), os.path.join(IMAGES_DIR, filename))
     print(f"Synced {len(LOGO_VARIANTS)} logo SVGs from fluxstyle.")
 
 
@@ -250,11 +267,10 @@ def icon_jobs(template, force=False):
     is newer than its PNG). Writes each job's page beside its PNG and draws
     nothing; fluxstyle refuses a path holding a shell character with ValueError
     before the page is written."""
-    dest_dir = os.path.join("assets", "images")
     shown = icon_shown_px(template)
     jobs = []
     for filename, glyph in ICONS.items():
-        dest = os.path.join(dest_dir, f"{filename}.png")
+        dest = os.path.join(IMAGES_DIR, f"{filename}.png")
         if force or icon_to_draw(dest):
             jobs.append(fluxstyle.icon_page(glyph, dest, size=ICON_PX, flow=shown[filename],
                                             grain=FLOW_GRAIN, strength=FLOW_STRENGTH))
@@ -262,7 +278,7 @@ def icon_jobs(template, force=False):
     return jobs
 
 
-def load_content(path="content.yaml"):
+def load_content(path=os.path.join(ROOT, "content.yaml")):
     with open(path, "r") as f:
         return yaml.safe_load(f)
 
@@ -339,7 +355,17 @@ def find_template_placeholders(template):
     return set(re.findall(r'\{\{([^}]+)\}\}', template))
 
 
-def build(check_only=False, icons=False):
+def without_web_fonts(html):
+    """The page with every Google Fonts <link> removed (WEB_FONT_LINK), nothing else
+    changed. Refuses a page holding none: --shot-copy would then silently do nothing."""
+    stripped, n = WEB_FONT_LINK.subn("", html)
+    if n == 0:
+        raise ValueError("--shot-copy: no fonts.googleapis.com or fonts.gstatic.com <link> found "
+                         "in the built page; WEB_FONT_LINK in build.py no longer matches the font link")
+    return stripped
+
+
+def build(check_only=False, icons=False, shot_copy=False):
     content = load_content()
     template = inject_brand(load_template())
 
@@ -391,10 +417,14 @@ def build(check_only=False, icons=False):
         if placeholder in output:
             output = output.replace(placeholder, processed)
 
-    with open("index.html", "w") as f:
+    with open(INDEX_HTML, "w") as f:
         f.write(output)
 
     print("Built index.html successfully.")
+    if shot_copy:
+        with open(SHOT_COPY, "w") as f:
+            f.write(without_web_fonts(output))
+        print(f"Wrote the screenshot copy (no web fonts): {SHOT_COPY}")
     print(NO_JOBS_LINE)
 
 
@@ -407,5 +437,8 @@ if __name__ == "__main__":
                         help="print the shot lines for all nine icons, not only the owed")
     parser.add_argument("--html-only", action="store_true",
                         help="accepted for the family's callers; every run is HTML only")
+    parser.add_argument("--shot-copy", action="store_true",
+                        help="also write index.shot.html beside index.html, without its "
+                             "web-font links, for the installed shot to capture")
     args = parser.parse_args()
-    build(check_only=args.check, icons=args.icons)
+    build(check_only=args.check, icons=args.icons, shot_copy=args.shot_copy)

@@ -1,5 +1,8 @@
 # The page build.py writes beside each icon PNG for shot to draw; never served.
 assets/images/*.png.html
 
+# The screenshot copy `build.py --shot-copy` writes (index.html without web fonts); never served.
+index.shot.html
+
 # Python bytecode from a run or a test.
 __pycache__/
