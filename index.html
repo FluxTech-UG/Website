@@ -128,6 +128,10 @@
         --shadow: 0 1px 2px rgba(16, 30, 28, 0.04), 0 8px 28px rgba(16, 30, 28, 0.06);
         --side-veil-rgb: 10, 20, 30; /* the hero block's sides darken toward this cold dark */
         --hero-bg-rgb: 15, 20, 24; /* the dark band behind the logo and the hero line */
+        /* Paper-wrinkle strength tunable: a multiple of the texture's designed
+           strength (the SVG texture at opacity 0.1). It scales the moving
+           layer and the still fallback alike (see --paper-alpha on .section). */
+        --paper-strength: 4;
       }
       @media (max-width: 760px) {
         :root {
@@ -492,20 +496,22 @@
       }
       .section {
         position: relative;
-        /* Own stacking context so the paper-texture ::before (z-index:-1) stays
-           scoped to this section (above its background, below its content)
-           instead of escaping to the root layer and hiding under opaque/tinted
-           section backgrounds (which made the texture appear only on some
-           sections). Keeps wrinkle intensity uniform across every section. */
+        /* Own stacking context so the paper-texture layers (z-index:-1) stay
+           scoped to this section, above its background and below its content,
+           and keep the wrinkle intensity uniform across every section. */
         isolation: isolate;
-        /* Paper-wrinkle intensity in [0,1], read by ::before below. 0.8 =
-           the texture as designed: the value no-JS and reduced-motion
-           visitors see, and where one full scroll through a section lands.
-           With JS and motion allowed it starts at 0 (12 % of that) and the
-           scroll integrator in closing.html raises it per section; a
-           visitor who scrolls back over a section takes it to 1, a fifth
-           deeper than designed. */
+        /* Paper-wrinkle intensity in [0,1]. 0.8 = the texture as designed:
+           the value no-JS and reduced-motion visitors see, and where one full
+           scroll through a section lands. With JS and motion allowed it
+           starts at 0 and the scroll integrator in closing.html raises it per
+           section; a visitor who scrolls back over a section takes it to 1, a
+           fifth deeper than designed. */
         --paper: 0.8;
+        /* The one mapping from --paper to the texture's opacity, used by the
+           still ::before and by the moving canvas (.paper-live): 12 % of the
+           designed opacity (0.1 x --paper-strength) at 0, the designed value
+           at 0.8, 1.22 times it at 1, held within 0 to 1. */
+        --paper-alpha: clamp(0, 0.1 * var(--paper-strength) * (0.12 + 1.1 * var(--paper)), 1);
         scroll-margin-top: calc(var(--header-h) + 1rem);
         padding: clamp(3.25rem, 7vw, 5.5rem) 0;
         border-bottom: 1px solid var(--c-border);
@@ -513,17 +519,23 @@
       .section:nth-of-type(even) {
         background: var(--c-tint);
       }
-      /* Paper texture: an SVG height-field (fractal noise) lit by a soft distant
+      /* Paper texture. The page's texture is a moving one: the script at the
+         end of closing.html simulates the density fluctuations of a fluid at
+         its critical point and paints them, lit like the still texture, into a
+         canvas (.paper-live) in each section in view; that section then carries
+         .paper-moving, which hides its ::before. The ::before below is the still
+         texture for no-JS and reduced-motion visitors, for a section the moving
+         layer has not painted yet, and for the rest of a visit whose moving
+         layer failed its cost check.
+         Still texture: an SVG height-field (fractal noise) lit by a soft distant
          light gives a crease relief; a colour-matrix then maps the lit flats to
          transparent and the crease shadows to a translucent ink (--c-ink), so the
          texture carries ONLY the wrinkle shadows as alpha. Composited normally
          (no blend mode) it lays the SAME shadow onto any section, white or tint,
-         so wrinkle intensity is independent of the background colour. Finer, denser
-         folds keep every section evenly textured (no occasional large creases).
-         Sits behind the section content (z-index:-1). No extra request. Opacity
-         follows the section's --paper: 12 % of the designed 0.1 at 0, the designed
-         value at 0.8 (one full pass), 1.22× it at 1 (scrolled back over); the
-         visitor's scrolling within the section integrates it up. */
+         so wrinkle intensity is independent of the background colour. Sits behind
+         the section content (z-index:-1). No extra request. Both layers take
+         their opacity from --paper-alpha, so the visitor's scrolling within the
+         section integrates either one up. */
       .section::before {
         content: "";
         position: absolute;
@@ -532,7 +544,18 @@
         pointer-events: none;
         background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='700' height='700'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.030' numOctaves='4' seed='14' stitchTiles='stitch' result='n'/><feDiffuseLighting in='n' surfaceScale='2.8' diffuseConstant='1' lighting-color='%23ffffff' result='l'><feDistantLight azimuth='225' elevation='62'/></feDiffuseLighting><feColorMatrix in='l' type='matrix' values='0 0 0 0 0.102 0 0 0 0 0.114 0 0 0 0 0.129 -0.33 -0.34 -0.33 0 1' result='a'/><feComponentTransfer in='a'><feFuncA type='linear' slope='1.7' intercept='-0.10'/></feComponentTransfer></filter><rect width='700' height='700' filter='url(%23p)'/></svg>");
         background-size: 700px 700px;
-        opacity: calc(0.1 * (0.12 + 1.1 * var(--paper)));
+        opacity: var(--paper-alpha);
+      }
+      .section.paper-moving::before {
+        display: none;
+      }
+      .paper-live {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: -1;
+        pointer-events: none;
+        opacity: var(--paper-alpha);
       }
       @media (prefers-reduced-motion: no-preference) {
         html.js .section {
@@ -2222,7 +2245,8 @@
            viewport bottom, 1: its bottom at the viewport top). Every frame
            adds |Δp| to the section's accumulator A (down and up both
            count), and intensity f = min(1, 0.8·A) goes to the section's
-           --paper (head.html maps it to ::before opacity: 12 % of the
+           --paper (head.html maps it to --paper-alpha, the opacity of the
+           moving paper layer and of the still ::before alike: 12 % of the
            designed texture at 0, the designed texture at 0.8, a fifth
            deeper at 1). One full pass reaches 0.8; scrolling back over
            the section saturates at 1 and stays. Reduced motion: CSS keeps
@@ -2359,6 +2383,374 @@
         });
         document.addEventListener("keydown", function (e) {
           if (e.key === "Escape" && lb.classList.contains("is-visible")) closeVideo();
+        });
+      })();
+    </script>
+
+    <script>
+      /* -------------------------------------------------------------------
+         Moving paper wrinkle: a simulated fluid at its critical point.
+         Its own script block, so a failure here leaves the page script above
+         and the still ::before texture untouched.
+         ------------------------------------------------------------------- */
+      (function () {
+        "use strict";
+
+        /* Tunables.
+           Strength: --paper-strength in head.html (a multiple of the designed
+           texture); it lives in the CSS because the still fallback, which
+           no-JS visitors see, takes the same strength.
+           Speed: PAPER_SPEED below. */
+        var PAPER_SPEED = 8; /* simulation time per second, a multiple of the design speed */
+
+        /* The designed still fallback (head.html .section::before) stays for
+           reduced-motion visitors and browsers without IntersectionObserver. */
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (!("IntersectionObserver" in window)) return;
+
+        /* Cost guard: the mean of step plus paint over the first
+           MEASURE_STEPS steps (3 s at 12 steps a second, the first step left
+           out because it builds the step tables). Above BUDGET_MS the page
+           returns to the still texture for the rest of the visit. 25 ms a
+           step at 12 steps a second is 30 % of one processor core while a
+           section is in view. */
+        var BUDGET_MS = 25;
+        var MEASURE_STEPS = 36;
+
+        /* Today's still texture, read off its SVG filter in head.html. */
+        var DESIGN = {
+          f0: 0.03, octaves: 4, surfaceScale: 2.8,
+          azimuth: 225, elevation: 62, slope: 1.7, intercept: -0.1,
+          ink: [90, 95, 101] /* #1a1d21 written in linearRGB by the filter, shown in sRGB */
+        };
+        var LIGHT = (function () {
+          var a = (DESIGN.azimuth * Math.PI) / 180, e = (DESIGN.elevation * Math.PI) / 180;
+          return [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
+        })();
+        /* feDiffuseLighting's Sobel turns a slope s into a normal tilt 2 * surfaceScale * s */
+        var SOBEL_K = 2 * DESIGN.surfaceScale;
+
+        /* The simulation: NX by NY Fourier modes on a cell of 3 CSS px, so the
+           tile repeats every 1536 by 768 px with no seam (it is periodic).
+           fc: the correlation frequency; fmax: the fine cutoff; rate0: the
+           relaxation rate at f0; fps: steps a second; strength: the field's
+           calibration against today's texture, measured on the trial page. */
+        var C4 = { NX: 512, NY: 256, cell: 3, fc: 0.008, fmax: 0.1, rate0: 0.075, fps: 12, seed: 7, strength: 1.15 };
+
+        /* Slope strength of today's texture. The still texture is a four-octave
+           gradient-noise height field A = 0.5 + 0.5 * sum a_k n(f_k x) with
+           a_k f_k = f0; the RMS of one slope component of the unit noise is
+           measured once here, on a plane cut through the 3-D noise lattice. */
+        function fract(x) { return x - Math.floor(x); }
+        var GR = new Float64Array(24);
+        function hashGrad(x, y, z, o) {
+          var a = fract(x * 0.1031), b = fract(y * 0.103), c = fract(z * 0.0973);
+          var d = a * (b + 33.33) + b * (a + 33.33) + c * (c + 33.33);
+          a += d; b += d; c += d;
+          GR[o] = fract((a + b) * c) * 2 - 1;
+          GR[o + 1] = fract((a + a) * b) * 2 - 1;
+          GR[o + 2] = fract((b + a) * a) * 2 - 1;
+        }
+        var ND = new Float64Array(3);
+        function noiseGrad(px, py, pz) { /* gradient of 3-D quintic gradient noise */
+          var ix = Math.floor(px), iy = Math.floor(py), iz = Math.floor(pz);
+          var fx = px - ix, fy = py - iy, fz = pz - iz;
+          var ux = fx * fx * fx * (fx * (fx * 6 - 15) + 10), uy = fy * fy * fy * (fy * (fy * 6 - 15) + 10), uz = fz * fz * fz * (fz * (fz * 6 - 15) + 10);
+          var dux = 30 * fx * fx * (fx * (fx - 2) + 1), duy = 30 * fy * fy * (fy * (fy - 2) + 1), duz = 30 * fz * fz * (fz * (fz - 2) + 1);
+          hashGrad(ix, iy, iz, 0); hashGrad(ix + 1, iy, iz, 3); hashGrad(ix, iy + 1, iz, 6); hashGrad(ix + 1, iy + 1, iz, 9);
+          hashGrad(ix, iy, iz + 1, 12); hashGrad(ix + 1, iy, iz + 1, 15); hashGrad(ix, iy + 1, iz + 1, 18); hashGrad(ix + 1, iy + 1, iz + 1, 21);
+          var G = GR;
+          var va = G[0] * fx + G[1] * fy + G[2] * fz;
+          var vb = G[3] * (fx - 1) + G[4] * fy + G[5] * fz;
+          var vc = G[6] * fx + G[7] * (fy - 1) + G[8] * fz;
+          var vd = G[9] * (fx - 1) + G[10] * (fy - 1) + G[11] * fz;
+          var ve = G[12] * fx + G[13] * fy + G[14] * (fz - 1);
+          var vf = G[15] * (fx - 1) + G[16] * fy + G[17] * (fz - 1);
+          var vg = G[18] * fx + G[19] * (fy - 1) + G[20] * (fz - 1);
+          var vh = G[21] * (fx - 1) + G[22] * (fy - 1) + G[23] * (fz - 1);
+          var k1 = vb - va, k2 = vc - va, k3 = ve - va, k4 = va - vb - vc + vd, k5 = va - vc - ve + vg, k6 = va - vb - ve + vf, k7 = -va + vb + vc - vd + ve - vf - vg + vh;
+          for (var c = 0; c < 3; c++) {
+            var ga = G[c], gb = G[3 + c], gc = G[6 + c], gd = G[9 + c], ge = G[12 + c], gf = G[15 + c], gg = G[18 + c], gh = G[21 + c];
+            ND[c] = ga + ux * (gb - ga) + uy * (gc - ga) + uz * (ge - ga) + ux * uy * (ga - gb - gc + gd) + uy * uz * (ga - gc - ge + gg) +
+              uz * ux * (ga - gb - ge + gf) + ux * uy * uz * (-ga + gb + gc - gd + ge - gf - gg + gh);
+          }
+          ND[0] += dux * (k1 + k4 * uy + k6 * uz + k7 * uy * uz);
+          ND[1] += duy * (k2 + k4 * ux + k5 * uz + k7 * ux * uz);
+          ND[2] += duz * (k3 + k5 * uy + k6 * ux + k7 * ux * uy);
+          return ND;
+        }
+        var E1 = [1 / Math.SQRT2, -1 / Math.SQRT2, 0], E2 = [1 / Math.sqrt(6), 1 / Math.sqrt(6), -2 / Math.sqrt(6)], E3 = [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)];
+        var NOISE_SLOPE_RMS = (function () {
+          var s = 0, n = 6000;
+          for (var i = 0; i < n; i++) {
+            var x = i * 0.6180339 * 7.3, y = i * 0.4142 * 5.1, t = i * 0.271;
+            var r = noiseGrad(x * E1[0] + y * E2[0] + t * E3[0], x * E1[1] + y * E2[1] + t * E3[1], x * E1[2] + y * E2[2] + t * E3[2]);
+            var gx = r[0] * E1[0] + r[1] * E1[1] + r[2] * E1[2];
+            s += gx * gx;
+          }
+          return Math.sqrt(s / n);
+        })();
+        var SLOPE_RMS = 0.5 * DESIGN.f0 * Math.sqrt(DESIGN.octaves) * NOISE_SLOPE_RMS;
+
+        /* Today's lighting and colour mapping: the alpha of the ink for a
+           height-field slope (gx, gy), times the field's calibration. The
+           layer's opacity (--paper-alpha) carries the designed 0.1, the
+           strength tunable and the scroll integrator. */
+        function inkAlpha(gx, gy) {
+          var nx = -SOBEL_K * gx, ny = -SOBEL_K * gy, inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+          var d = (nx * LIGHT[0] + ny * LIGHT[1] + LIGHT[2]) * inv;
+          d = d < 0 ? 0 : d > 1 ? 1 : d;
+          var a = DESIGN.slope * (1 - d) + DESIGN.intercept;
+          a = a < 0 ? 0 : a * C4.strength;
+          return a > 1 ? 1 : a;
+        }
+
+        function rng(seed) {
+          var a = seed >>> 0;
+          return function () {
+            a = (a + 0x6d2b79f5) >>> 0;
+            var t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+        function gauss(r) {
+          var u = r();
+          if (u < 1e-12) u = 1e-12;
+          var v = r(), m = Math.sqrt(-2 * Math.log(u));
+          return [m * Math.cos(2 * Math.PI * v), m * Math.sin(2 * Math.PI * v)];
+        }
+        function fftTables(n) {
+          var rev = new Uint32Array(n), bits = Math.log2(n);
+          for (var i = 0; i < n; i++) {
+            var r = 0;
+            for (var b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
+            rev[i] = r;
+          }
+          var cs = new Float64Array(n / 2), sn = new Float64Array(n / 2);
+          for (var k = 0; k < n / 2; k++) { cs[k] = Math.cos((2 * Math.PI * k) / n); sn[k] = Math.sin((2 * Math.PI * k) / n); }
+          return { n: n, rev: rev, cs: cs, sn: sn };
+        }
+        function ifft1(re, im, T) { /* in-place inverse transform without 1/n */
+          var n = T.n, rev = T.rev, t;
+          for (var i = 0; i < n; i++) {
+            var j = rev[i];
+            if (j > i) { t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+          }
+          for (var size = 2; size <= n; size <<= 1) {
+            var half = size >> 1, step = n / size;
+            for (var s = 0; s < n; s += size) {
+              for (var k = 0; k < half; k++) {
+                var c = T.cs[k * step], sN = T.sn[k * step], a = s + k, b = a + half;
+                var tr = re[b] * c - im[b] * sN, ti = re[b] * sN + im[b] * c;
+                re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+              }
+            }
+          }
+        }
+
+        /* Spectral Langevin simulation of a conserved critical field: every
+           Fourier mode is an Ornstein-Uhlenbeck process with the critical
+           spectrum as its variance and model-B relaxation (tau ~ L^2 below the
+           correlation length), so lumps appear and dissolve in place. The tile
+           is the lit slope field, drawn as ink alpha. */
+        function makeC4() {
+          var NX = C4.NX, NY = C4.NY, cell = C4.cell, N = NX * NY;
+          var fx = new Float64Array(N), fy = new Float64Array(N), sq = new Float64Array(N), gam = new Float64Array(N), mir = new Uint32Array(N);
+          var var2 = 0;
+          for (var j = 0; j < NY; j++) for (var i = 0; i < NX; i++) {
+            var q = j * NX + i, mx = i < NX / 2 ? i : i - NX, my = j < NY / 2 ? j : j - NY;
+            fx[q] = mx / (NX * cell); fy[q] = my / (NY * cell);
+            mir[q] = ((NY - j) % NY) * NX + ((NX - i) % NX);
+            var f = Math.hypot(fx[q], fy[q]), S = 0;
+            if (f > 0 && i !== NX / 2 && j !== NY / 2) S = Math.pow(f * f + C4.fc * C4.fc, -2) * Math.exp(-Math.pow(f / C4.fmax, 2));
+            sq[q] = Math.sqrt(S);
+            var r = f / DESIGN.f0, cr = C4.fc / DESIGN.f0;
+            gam[q] = C4.rate0 * r * Math.sqrt(r * r + cr * cr);
+            var2 += (Math.pow(2 * Math.PI * fx[q], 2) * S) / 2;
+          }
+          var norm = SLOPE_RMS / Math.sqrt(var2); /* same slope strength as today's texture */
+          var ar = new Float64Array(N), ai = new Float64Array(N);
+          var r0 = rng(C4.seed);
+          for (var p = 0; p < N; p++) { var g0 = gauss(r0); ar[p] = (sq[p] * g0[0]) / Math.SQRT2; ai[p] = (sq[p] * g0[1]) / Math.SQRT2; }
+          var TX = fftTables(NX), TY = fftTables(NY), zr = new Float64Array(N), zi = new Float64Array(N);
+          var rowR = new Float64Array(NX), rowI = new Float64Array(NX), colR = new Float64Array(NY), colI = new Float64Array(NY);
+          var grid = document.createElement("canvas");
+          grid.width = NX; grid.height = NY;
+          var gctx = grid.getContext("2d");
+          if (!gctx) throw new Error("paper wrinkle: the browser gave no 2D context for the simulation tile");
+          var img = gctx.createImageData(NX, NY);
+          var stepE = null, stepQ = null, stepDs = -1;
+          /* Random kicks come from a table of normal deviates through a
+             xorshift index: Box-Muller per mode was most of the step's cost. */
+          var GT = new Float64Array(1 << 16), rg = rng(C4.seed + 99);
+          for (var k = 0; k < GT.length; k += 2) { var gg = gauss(rg); GT[k] = gg[0]; GT[k + 1] = gg[1]; }
+          var xs = 2463534242;
+          function prepStep(ds) {
+            stepE = new Float64Array(N); stepQ = new Float64Array(N);
+            for (var q = 0; q < N; q++) { var e = Math.exp(-gam[q] * ds); stepE[q] = e; stepQ[q] = (sq[q] * Math.sqrt(1 - e * e)) / Math.SQRT2; }
+            stepDs = ds;
+          }
+          return {
+            tile: grid,
+            step: function (ds) {
+              if (Math.abs(ds - stepDs) > 1e-9) prepStep(ds);
+              for (var q = 0; q < N; q++) {
+                if (sq[q] === 0) continue;
+                xs ^= xs << 13; xs ^= xs >>> 17; xs ^= xs << 5;
+                var k = (xs >>> 0) & 0xfffe;
+                ar[q] = ar[q] * stepE[q] + stepQ[q] * GT[k];
+                ai[q] = ai[q] * stepE[q] + stepQ[q] * GT[k + 1];
+              }
+            },
+            render: function () {
+              var q, i, j, o;
+              for (q = 0; q < N; q++) { /* Hermitian part, so the field is real; pack d/dx + i d/dy */
+                var m = mir[q], hr = 0.5 * (ar[q] + ar[m]), hi = 0.5 * (ai[q] - ai[m]);
+                var kx = 2 * Math.PI * fx[q], ky = 2 * Math.PI * fy[q];
+                zr[q] = -kx * hi - ky * hr; zi[q] = kx * hr - ky * hi;
+              }
+              for (j = 0; j < NY; j++) {
+                o = j * NX;
+                for (i = 0; i < NX; i++) { rowR[i] = zr[o + i]; rowI[i] = zi[o + i]; }
+                ifft1(rowR, rowI, TX);
+                for (i = 0; i < NX; i++) { zr[o + i] = rowR[i]; zi[o + i] = rowI[i]; }
+              }
+              for (i = 0; i < NX; i++) {
+                for (j = 0; j < NY; j++) { colR[j] = zr[j * NX + i]; colI[j] = zi[j * NX + i]; }
+                ifft1(colR, colI, TY);
+                for (j = 0; j < NY; j++) { zr[j * NX + i] = colR[j]; zi[j * NX + i] = colI[j]; }
+              }
+              var D = img.data, ink = DESIGN.ink;
+              for (q = 0; q < N; q++) {
+                var a = inkAlpha(norm * zr[q], norm * zi[q]), p4 = 4 * q;
+                D[p4] = ink[0]; D[p4 + 1] = ink[1]; D[p4 + 2] = ink[2]; D[p4 + 3] = Math.round(a * 255);
+              }
+              gctx.putImageData(img, 0, 0);
+            }
+          };
+        }
+
+        /* One simulation for the page, painted into a canvas in each section in
+           view. A canvas is as wide as its section and at most one viewport
+           tall, in CSS pixels (the field is smooth over 3 px cells, so the
+           device pixel ratio adds nothing), and sits over the visible part of
+           its section. The pattern origin is the document's, so the texture is
+           fixed to the page and meets itself across section borders. */
+        var sim = makeC4();
+        var TILE_W = C4.NX * C4.cell, TILE_H = C4.NY * C4.cell;
+        var STEP_DS = PAPER_SPEED / C4.fps;
+        var root = document.documentElement;
+        var layers = Array.prototype.map.call(document.querySelectorAll(".section"), function (el) {
+          return { el: el, canvas: null, ctx: null, pattern: null, gen: -1, inView: false };
+        });
+        var inView = 0, gen = 0, dead = false, running = false, raf = 0, lastStep = 0, dirty = false;
+        var msSum = 0, msN = 0, steps = 0;
+        function mod(a, n) { return ((a % n) + n) % n; }
+
+        function attach(L) {
+          var c = document.createElement("canvas");
+          c.className = "paper-live";
+          c.setAttribute("aria-hidden", "true");
+          var ctx = c.getContext("2d");
+          if (!ctx) throw new Error("paper wrinkle: the browser gave no 2D context for section #" + L.el.id);
+          L.el.insertBefore(c, L.el.firstChild);
+          L.canvas = c; L.ctx = ctx; L.gen = -1;
+        }
+        function detach(L) {
+          if (!L.canvas) return;
+          L.el.classList.remove("paper-moving");
+          L.canvas.width = 0; L.canvas.height = 0;
+          L.canvas.remove();
+          L.canvas = null; L.ctx = null; L.pattern = null;
+        }
+        function paintAll() {
+          var vh = innerHeight, sx = scrollX, sy = scrollY, geo = [], i, L;
+          for (i = 0; i < layers.length; i++) { /* all reads first, then all writes */
+            L = layers[i];
+            if (!L.canvas) continue;
+            var r = L.el.getBoundingClientRect();
+            var h = Math.max(1, Math.round(Math.min(vh, r.height)));
+            var top = Math.round(Math.min(Math.max(0, -r.top), Math.max(0, r.height - h)));
+            geo.push({ L: L, w: Math.max(1, Math.round(r.width)), h: h, top: top, x: r.left + sx, y: r.top + sy + top });
+          }
+          for (i = 0; i < geo.length; i++) {
+            var g = geo[i], c = g.L.canvas, ctx = g.L.ctx;
+            if (c.width !== g.w || c.height !== g.h) {
+              c.width = g.w; c.height = g.h;
+              c.style.width = g.w + "px"; c.style.height = g.h + "px";
+            }
+            c.style.top = g.top + "px";
+            if (g.L.gen !== gen) { g.L.pattern = ctx.createPattern(sim.tile, "repeat"); g.L.gen = gen; }
+            var ox = mod(g.x, TILE_W), oy = mod(g.y, TILE_H);
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, g.w, g.h);
+            ctx.imageSmoothingEnabled = true;
+            ctx.setTransform(C4.cell, 0, 0, C4.cell, -ox, -oy);
+            ctx.fillStyle = g.L.pattern;
+            ctx.fillRect(0, 0, (g.w + ox) / C4.cell + 1, (g.h + oy) / C4.cell + 1);
+            g.L.el.classList.add("paper-moving");
+          }
+        }
+        function giveUp(meanMs) {
+          dead = true;
+          io.disconnect();
+          layers.forEach(detach);
+          root.setAttribute("data-paper", "still: " + meanMs.toFixed(1) + " ms a step is over the " + BUDGET_MS + " ms budget");
+        }
+        function frame(now) {
+          raf = 0;
+          if (dead || document.hidden || inView === 0) { running = false; return; }
+          if (now - lastStep >= 1000 / C4.fps - 2) {
+            lastStep = now;
+            var t0 = performance.now();
+            sim.step(STEP_DS);
+            sim.render();
+            gen++;
+            paintAll();
+            var ms = performance.now() - t0;
+            steps++;
+            if (steps > 1 && msN < MEASURE_STEPS) {
+              msSum += ms; msN++;
+              if (msN === MEASURE_STEPS) {
+                var mean = msSum / msN;
+                root.setAttribute("data-paper", "moving: " + mean.toFixed(1) + " ms a step, budget " + BUDGET_MS + " ms");
+                if (mean > BUDGET_MS) { giveUp(mean); running = false; return; }
+              }
+            }
+          } else if (dirty) {
+            paintAll();
+          }
+          dirty = false;
+          raf = requestAnimationFrame(frame);
+        }
+        function start() {
+          if (running || dead || document.hidden || inView === 0) return;
+          running = true;
+          lastStep = 0;
+          raf = requestAnimationFrame(frame);
+        }
+
+        sim.render();
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) {
+            var L = null;
+            for (var i = 0; i < layers.length; i++) if (layers[i].el === e.target) L = layers[i];
+            if (!L || L.inView === e.isIntersecting) return;
+            L.inView = e.isIntersecting;
+            inView += L.inView ? 1 : -1;
+            if (L.inView) attach(L); else detach(L);
+          });
+          dirty = true;
+          start();
+        });
+        layers.forEach(function (L) { io.observe(L.el); });
+        addEventListener("scroll", function () { dirty = true; }, { passive: true });
+        addEventListener("resize", function () { dirty = true; });
+        document.addEventListener("visibilitychange", function () {
+          if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; running = false; }
+          else start();
         });
       })();
     </script>

@@ -88,6 +88,10 @@
         --shadow: 0 1px 2px rgba(16, 30, 28, 0.04), 0 8px 28px rgba(16, 30, 28, 0.06);
         --side-veil-rgb: 10, 20, 30; /* the hero block's sides darken toward this cold dark */
         --hero-bg-rgb: 15, 20, 24; /* the dark band behind the logo and the hero line */
+        /* Paper-wrinkle strength tunable: a multiple of the texture's designed
+           strength (the SVG texture at opacity 0.1). It scales the moving
+           layer and the still fallback alike (see --paper-alpha on .section). */
+        --paper-strength: 4;
       }
       @media (max-width: 760px) {
         :root {
@@ -452,20 +456,22 @@
       }
       .section {
         position: relative;
-        /* Own stacking context so the paper-texture ::before (z-index:-1) stays
-           scoped to this section (above its background, below its content)
-           instead of escaping to the root layer and hiding under opaque/tinted
-           section backgrounds (which made the texture appear only on some
-           sections). Keeps wrinkle intensity uniform across every section. */
+        /* Own stacking context so the paper-texture layers (z-index:-1) stay
+           scoped to this section, above its background and below its content,
+           and keep the wrinkle intensity uniform across every section. */
         isolation: isolate;
-        /* Paper-wrinkle intensity in [0,1], read by ::before below. 0.8 =
-           the texture as designed: the value no-JS and reduced-motion
-           visitors see, and where one full scroll through a section lands.
-           With JS and motion allowed it starts at 0 (12 % of that) and the
-           scroll integrator in closing.html raises it per section; a
-           visitor who scrolls back over a section takes it to 1, a fifth
-           deeper than designed. */
+        /* Paper-wrinkle intensity in [0,1]. 0.8 = the texture as designed:
+           the value no-JS and reduced-motion visitors see, and where one full
+           scroll through a section lands. With JS and motion allowed it
+           starts at 0 and the scroll integrator in closing.html raises it per
+           section; a visitor who scrolls back over a section takes it to 1, a
+           fifth deeper than designed. */
         --paper: 0.8;
+        /* The one mapping from --paper to the texture's opacity, used by the
+           still ::before and by the moving canvas (.paper-live): 12 % of the
+           designed opacity (0.1 x --paper-strength) at 0, the designed value
+           at 0.8, 1.22 times it at 1, held within 0 to 1. */
+        --paper-alpha: clamp(0, 0.1 * var(--paper-strength) * (0.12 + 1.1 * var(--paper)), 1);
         scroll-margin-top: calc(var(--header-h) + 1rem);
         padding: clamp(3.25rem, 7vw, 5.5rem) 0;
         border-bottom: 1px solid var(--c-border);
@@ -473,17 +479,23 @@
       .section:nth-of-type(even) {
         background: var(--c-tint);
       }
-      /* Paper texture: an SVG height-field (fractal noise) lit by a soft distant
+      /* Paper texture. The page's texture is a moving one: the script at the
+         end of closing.html simulates the density fluctuations of a fluid at
+         its critical point and paints them, lit like the still texture, into a
+         canvas (.paper-live) in each section in view; that section then carries
+         .paper-moving, which hides its ::before. The ::before below is the still
+         texture for no-JS and reduced-motion visitors, for a section the moving
+         layer has not painted yet, and for the rest of a visit whose moving
+         layer failed its cost check.
+         Still texture: an SVG height-field (fractal noise) lit by a soft distant
          light gives a crease relief; a colour-matrix then maps the lit flats to
          transparent and the crease shadows to a translucent ink (--c-ink), so the
          texture carries ONLY the wrinkle shadows as alpha. Composited normally
          (no blend mode) it lays the SAME shadow onto any section, white or tint,
-         so wrinkle intensity is independent of the background colour. Finer, denser
-         folds keep every section evenly textured (no occasional large creases).
-         Sits behind the section content (z-index:-1). No extra request. Opacity
-         follows the section's --paper: 12 % of the designed 0.1 at 0, the designed
-         value at 0.8 (one full pass), 1.22× it at 1 (scrolled back over); the
-         visitor's scrolling within the section integrates it up. */
+         so wrinkle intensity is independent of the background colour. Sits behind
+         the section content (z-index:-1). No extra request. Both layers take
+         their opacity from --paper-alpha, so the visitor's scrolling within the
+         section integrates either one up. */
       .section::before {
         content: "";
         position: absolute;
@@ -492,7 +504,18 @@
         pointer-events: none;
         background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='700' height='700'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.030' numOctaves='4' seed='14' stitchTiles='stitch' result='n'/><feDiffuseLighting in='n' surfaceScale='2.8' diffuseConstant='1' lighting-color='%23ffffff' result='l'><feDistantLight azimuth='225' elevation='62'/></feDiffuseLighting><feColorMatrix in='l' type='matrix' values='0 0 0 0 0.102 0 0 0 0 0.114 0 0 0 0 0.129 -0.33 -0.34 -0.33 0 1' result='a'/><feComponentTransfer in='a'><feFuncA type='linear' slope='1.7' intercept='-0.10'/></feComponentTransfer></filter><rect width='700' height='700' filter='url(%23p)'/></svg>");
         background-size: 700px 700px;
-        opacity: calc(0.1 * (0.12 + 1.1 * var(--paper)));
+        opacity: var(--paper-alpha);
+      }
+      .section.paper-moving::before {
+        display: none;
+      }
+      .paper-live {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: -1;
+        pointer-events: none;
+        opacity: var(--paper-alpha);
       }
       @media (prefers-reduced-motion: no-preference) {
         html.js .section {
