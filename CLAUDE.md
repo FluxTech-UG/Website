@@ -218,10 +218,21 @@ python3 build.py --check      # Dry run: validate YAML keys match template place
   line's highlight). A section title's sides are its `::before`, two fading `text-shadow`
   steps drawn from a `data-text` copy of the same content key (the build fills both), so a
   new section heading carries `data-text="{{key}}"` and the `.face` span or it renders flat.
-  The hero line's sides are `.side` spans the `closing.html` script inserts behind the face
-  from its `data-text`, each the gradient under a cold-dark veil; their count, depth, veil
-  range and curve are the `--side-*` custom properties on `.hero__tagline` in `head.html`
-  (the script reads them), and the line leans back four degrees. Body text (`.prose`) uses
+  The hero line's sides are `.side` spans the hero script in `closing.html` (its own script
+  block) inserts behind the face, each wrapping a span with the text of `data-text` that
+  carries the gradient under a cold-dark veil; their count, still depth, veil range and curve
+  are the `--side-*` custom properties on `.hero__tagline` in `head.html` (the script reads
+  them and refuses a missing or malformed one), and the line leans back four degrees. The
+  hero's depth carries a sound wave: while the line is in view, the tab visible and motion
+  allowed, the stack reaches `--wave-peak` and each side is masked to where the wave's depth
+  reaches it, thick at crests and thin at troughs, one profile for every wrapped line at the
+  same x. Its tunables sit beside the `--side-*` ones: `--wave-peak` and `--wave-floor`
+  (em), `--wave-length` and `--wave-speed` (em, em a second), `--wave-mode` (travelling or
+  standing) and `--wave-edge` (the fade at each end of a layer's stretch). The values written
+  every frame (`--wave-phase`, `--w`) are registered with `@property` as not inherited and
+  written on the wrappers, and the filled spans are composited layers while the wave runs, so
+  a frame restyles and redraws only the masks. Reduced-motion visitors get the still stack of
+  `--side-depth`; without the script the hero shows the face alone. Body text (`.prose`) uses
   Source Code Pro.
 - All images live in `assets/images/` with descriptive kebab-case names. Every `<img>` carries
   explicit `width`/`height` (intrinsic pixels) so reveals and late media don't cause layout

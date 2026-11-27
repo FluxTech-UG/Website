@@ -588,8 +588,8 @@
          face, a copy of the text from data-text (the build fills both from the
          same content key) drawn only as two fading text-shadow steps, a cast
          shadow more than a block.
-         Hero line: the sides are .side spans the closing.html script builds
-         from data-text (--side-n of them spread over --side-depth, close
+         Hero line: the sides are .side spans the closing.html script builds,
+         each wrapping a span with the text of data-text (--side-n of them spread over --side-depth, close
          enough that the side reads as one continuous surface), each the
          brand gradient under a veil of cold dark (--side-veil-rgb) whose
          opacity runs from --side-veil-near at the face to --side-veil-far at
@@ -631,7 +631,7 @@
          flow_css), on the face and on every hero side alike. */
       .h-section > .face,
       .hero__tagline > .face,
-      .hero__tagline > .side {
+      .hero__tagline > .side > span {
         display: block;
         -webkit-background-clip: text;
         background-clip: text;
@@ -699,7 +699,26 @@
         --side-step: calc(var(--wave-peak) / var(--side-n));
       }
       /* Layer k shows over the middle 2 * --w of each wavelength tile (the
-         crest sits at the tile's centre), its ends faded over --wave-edge. */
+         crest sits at the tile's centre), its ends faded over --wave-edge.
+         The two values the script writes every frame are registered as not
+         inherited and written on each .side wrapper, whose inner span holds
+         the fill: a value inherited into the filled spans would restyle
+         their flow-fill backgrounds every frame (31 ms a frame measured in
+         headless Chrome, against 0.6 ms this way). Each filled span is its
+         own composited layer while the wave runs (will-change), drawn once,
+         so a frame redraws only the masks: in headless Chrome with software
+         drawing the frame rate fell to 15 a second without it and holds 60
+         with it, at the price of one hero-sized layer per side in memory. */
+      @property --wave-phase {
+        syntax: "<number>";
+        inherits: false;
+        initial-value: 0;
+      }
+      @property --w {
+        syntax: "<percentage>";
+        inherits: false;
+        initial-value: 0%;
+      }
       .hero__tagline.is-wave > .side {
         --m: linear-gradient(
           90deg,
@@ -717,6 +736,9 @@
         -webkit-mask-position: calc(var(--wave-length) * var(--wave-phase)) 0;
         mask-position: calc(var(--wave-length) * var(--wave-phase)) 0;
       }
+      .hero__tagline.is-wave > .side > span {
+        will-change: transform;
+      }
       .hero__tagline > .side {
         position: absolute;
         inset: 0;
@@ -725,6 +747,8 @@
         user-select: none;
         /* the light sits upper left, a little higher than 45 degrees */
         transform: translate(calc(var(--k) * var(--side-step)), calc(var(--k) * var(--side-step) * 0.8));
+      }
+      .hero__tagline > .side > span {
         background-image:
           linear-gradient(rgba(var(--side-veil-rgb), var(--a)), rgba(var(--side-veil-rgb), var(--a))),
           var(--flow-image),

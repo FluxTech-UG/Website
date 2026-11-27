@@ -328,10 +328,12 @@
          half-width acos(c) / 2 pi, c the layer's level on the -1..1 scale
          (divided by |cos 2 pi f t| when standing, the tile shifted half a
          wavelength while that cosine is negative). Per frame the script
-         writes --wave-phase on the line (travelling) or each layer's --w
-         (standing); the browser repaints the masked side layers. Every
-         tunable is a custom property on .hero__tagline in head.html, read
-         here so the CSS stays the one place they live.
+         writes --wave-phase (travelling) or --w and the half-wavelength
+         shift (standing) on each side wrapper, values head.html registers
+         as not inherited, so only the wrappers' masks change and the filled
+         spans inside them are not restyled. Every tunable is a custom
+         property on .hero__tagline in head.html, read here so the CSS stays
+         the one place they live.
          ------------------------------------------------------------------- */
       (function () {
         "use strict";
@@ -372,7 +374,9 @@
             var side = document.createElement("span");
             side.className = "side";
             side.setAttribute("aria-hidden", "true");
-            side.textContent = hero.getAttribute("data-text");
+            var fill = document.createElement("span");
+            fill.textContent = hero.getAttribute("data-text");
+            side.appendChild(fill);
             var t = (k - 1) / (SIDES - 1);
             side.style.setProperty("--k", String(k));
             side.style.setProperty("--a", (near + (far - near) * Math.pow(t, curve)).toFixed(3));
@@ -399,7 +403,7 @@
             var p = phase.toFixed(4);
             if (p === lastPhase) return;
             lastPhase = p;
-            hero.style.setProperty("--wave-phase", p);
+            for (var i = 0; i < SIDES; i++) sides[i].style.setProperty("--wave-phase", p);
           }
 
           var reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -449,7 +453,6 @@
             reduce.removeEventListener("change", update);
             sides.forEach(function (s) { s.remove(); });
             hero.classList.remove("is-wave");
-            hero.style.removeProperty("--wave-phase");
           };
         }
         /* hero-block:end */
