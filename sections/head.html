@@ -88,9 +88,10 @@
         --shadow: 0 1px 2px rgba(16, 30, 28, 0.04), 0 8px 28px rgba(16, 30, 28, 0.06);
         --side-veil-rgb: 10, 20, 30; /* the hero block's sides darken toward this cold dark */
         --hero-bg-rgb: 15, 20, 24; /* the dark band behind the logo and the hero line */
-        /* Paper-wrinkle strength tunable: a multiple of the texture's designed
-           strength (the SVG texture at opacity 0.1). It scales the moving
-           layer and the still fallback alike (see --paper-alpha on .section). */
+        /* Paper-wrinkle strength tunable: the shown strength as a multiple of
+           the designed texture (the SVG texture at opacity 0.1), so the shown
+           opacity is 0.1 x --paper-strength. It scales the moving layer and
+           the still fallback alike (see --paper-alpha on .section). */
         --paper-strength: 4;
       }
       @media (max-width: 760px) {
@@ -460,17 +461,17 @@
            scoped to this section, above its background and below its content,
            and keep the wrinkle intensity uniform across every section. */
         isolation: isolate;
-        /* Paper-wrinkle intensity in [0,1]. 0.8 = the texture as designed:
+        /* Paper-wrinkle intensity in [0,1]. 0.8 = the full shown strength:
            the value no-JS and reduced-motion visitors see, and where one full
            scroll through a section lands. With JS and motion allowed it
            starts at 0 and the scroll integrator in closing.html raises it per
            section; a visitor who scrolls back over a section takes it to 1, a
-           fifth deeper than designed. */
+           fifth deeper. */
         --paper: 0.8;
         /* The one mapping from --paper to the texture's opacity, used by the
-           still ::before and by the moving canvas (.paper-live): 12 % of the
-           designed opacity (0.1 x --paper-strength) at 0, the designed value
-           at 0.8, 1.22 times it at 1, held within 0 to 1. */
+           still ::before and by the moving canvas (.paper-live): the shown
+           opacity (0.1, the designed texture, x --paper-strength) times 0.12
+           at 0, times 1 at 0.8, times 1.22 at 1, held within 0 to 1. */
         --paper-alpha: clamp(0, 0.1 * var(--paper-strength) * (0.12 + 1.1 * var(--paper)), 1);
         scroll-margin-top: calc(var(--header-h) + 1rem);
         padding: clamp(3.25rem, 7vw, 5.5rem) 0;
@@ -502,7 +503,7 @@
         inset: 0;
         z-index: -1;
         pointer-events: none;
-        background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='700' height='700'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='0.030' numOctaves='4' seed='14' stitchTiles='stitch' result='n'/><feDiffuseLighting in='n' surfaceScale='2.8' diffuseConstant='1' lighting-color='%23ffffff' result='l'><feDistantLight azimuth='225' elevation='62'/></feDiffuseLighting><feColorMatrix in='l' type='matrix' values='0 0 0 0 0.102 0 0 0 0 0.114 0 0 0 0 0.129 -0.33 -0.34 -0.33 0 1' result='a'/><feComponentTransfer in='a'><feFuncA type='linear' slope='1.7' intercept='-0.10'/></feComponentTransfer></filter><rect width='700' height='700' filter='url(%23p)'/></svg>");
+        background-image: /* fluxstyle:paper-svg */; /* fluxstyle's wrinkle SVG, filled by build.py */
         background-size: 700px 700px;
         opacity: var(--paper-alpha);
       }

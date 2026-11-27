@@ -21,6 +21,7 @@ Usage:
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -71,21 +72,77 @@ LOGO_VARIANTS = {
 # content pass (so they are never seen as content placeholders).
 BRAND_TOKENS_MARKER = "/* fluxstyle:brand-tokens */"
 FONT_LINK_MARKER = "<!-- fluxstyle:font-link -->"
+# The paper-wrinkle primitive (fluxstyle.paper_texture_svg): the still texture's
+# data URI in head.html, and the same filter's parameters as the moving layer's
+# DESIGN object in closing.html, so the two layers share one source.
+PAPER_SVG_MARKER = "/* fluxstyle:paper-svg */"
+PAPER_DESIGN_MARKER = "/* fluxstyle:paper-design */"
 
 
 def inject_brand(template):
     """Fill the fluxstyle markers in the assembled template: the brand-core
-    :root tokens (brand_css) and the web-font <link> (font_link_tag). Both come
-    from fluxstyle, so the site never re-types a brand hex, gradient, or font.
+    :root tokens (brand_css), the web-font <link> (font_link_tag) and the paper
+    texture (paper_svg_uri, paper_design_js). All come from fluxstyle, so the
+    site never re-types a brand hex, gradient, font or wrinkle parameter.
     Fail loud if a marker is missing: a silently un-injected brand is the exact
     drift consuming fluxstyle is meant to prevent.
     """
-    for marker in (BRAND_TOKENS_MARKER, FONT_LINK_MARKER):
-        if marker not in template:
-            raise ValueError(f"fluxstyle marker missing from sections/head.html: {marker}")
+    for marker in (BRAND_TOKENS_MARKER, FONT_LINK_MARKER, PAPER_SVG_MARKER, PAPER_DESIGN_MARKER):
+        if template.count(marker) != 1:
+            raise ValueError(f"fluxstyle marker in sections/ {template.count(marker)} times, "
+                             f"expected once: {marker}")
+    svg = fluxstyle.paper_texture_svg()
     template = template.replace(BRAND_TOKENS_MARKER, fluxstyle.brand_css().strip())
     template = template.replace(FONT_LINK_MARKER, fluxstyle.font_link_tag())
+    template = template.replace(PAPER_SVG_MARKER, paper_svg_uri(svg))
+    template = template.replace(PAPER_DESIGN_MARKER, paper_design_js(svg))
     return template
+
+
+def paper_svg_uri(svg):
+    """The wrinkle SVG as a CSS url() data URI (a '#' escaped, as a data URI needs)."""
+    if '"' in svg:
+        raise ValueError("fluxstyle.paper_texture_svg() holds a double quote; it cannot sit in url(\"...\")")
+    return 'url("data:image/svg+xml,' + svg.replace("#", "%23") + '")'
+
+
+def _svg_attr(svg, element, attr):
+    m = re.search(rf"<{element}\b[^>]*?\b{attr}='([^']*)'", svg)
+    if not m:
+        raise ValueError(f"fluxstyle.paper_texture_svg(): no {attr} on <{element}>")
+    return m.group(1)
+
+
+def _srgb_byte(linear):
+    """A linearRGB value in [0, 1] encoded to an sRGB byte (the filter works in
+    linearRGB, so its ink constants are shown through this curve)."""
+    v = 12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+    return round(255 * v)
+
+
+def paper_design_js(svg):
+    """The moving layer's DESIGN object: the still filter's height field,
+    lighting and ink mapping, read off fluxstyle's wrinkle SVG. The ink is the
+    colour matrix's constant column, checked against fluxstyle's --c-ink."""
+    matrix = [float(x) for x in _svg_attr(svg, "feColorMatrix", "values").split()]
+    if len(matrix) != 20:
+        raise ValueError(f"fluxstyle.paper_texture_svg(): colour matrix has {len(matrix)} values, expected 20")
+    ink_linear = [matrix[4], matrix[9], matrix[14]]
+    ink_hex = fluxstyle.color("ink")
+    for v, byte in zip(ink_linear, (int(ink_hex[i:i + 2], 16) for i in (1, 3, 5))):
+        if abs(v - byte / 255) > 0.0006:
+            raise ValueError(f"paper texture ink {ink_linear} does not match fluxstyle --c-ink {ink_hex}")
+    design = {
+        "f0": float(_svg_attr(svg, "feTurbulence", "baseFrequency")),
+        "octaves": int(_svg_attr(svg, "feTurbulence", "numOctaves")),
+        "surfaceScale": float(_svg_attr(svg, "feDiffuseLighting", "surfaceScale")),
+        "azimuth": float(_svg_attr(svg, "feDistantLight", "azimuth")),
+        "elevation": float(_svg_attr(svg, "feDistantLight", "elevation")),
+        "slope": float(_svg_attr(svg, "feFuncA", "slope")),
+        "intercept": float(_svg_attr(svg, "feFuncA", "intercept")),
+        "ink": [_srgb_byte(v) for v in ink_linear],
+    }
+    return json.dumps(design)
 
 
 def sync_logo_assets():

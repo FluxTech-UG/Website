@@ -196,10 +196,10 @@
            count), and intensity f = min(1, 0.8·A) goes to the section's
            --paper (head.html maps it to --paper-alpha, the opacity of the
            moving paper layer and of the still ::before alike: 12 % of the
-           designed texture at 0, the designed texture at 0.8, a fifth
-           deeper at 1). One full pass reaches 0.8; scrolling back over
+           shown strength at 0, the shown strength at 0.8, a fifth deeper
+           at 1). One full pass reaches 0.8; scrolling back over
            the section saturates at 1 and stays. Reduced motion: CSS keeps
-           --paper at 0.8 (as designed) and nothing here runs.
+           --paper at 0.8 (the shown strength) and nothing here runs.
            --------------------------------------------------------------- */
         if (!prefersReducedMotion.matches) {
           var papers = SECTION_IDS.map(function (id) {
@@ -352,26 +352,27 @@
            Speed: PAPER_SPEED below. */
         var PAPER_SPEED = 8; /* simulation time per second, a multiple of the design speed */
 
-        /* The designed still fallback (head.html .section::before) stays for
+        /* The still fallback (head.html .section::before) stays for
            reduced-motion visitors and browsers without IntersectionObserver. */
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
         if (!("IntersectionObserver" in window)) return;
 
         /* Cost guard: the mean of step plus paint over the first
            MEASURE_STEPS steps (3 s at 12 steps a second, the first step left
-           out because it builds the step tables). Above BUDGET_MS the page
-           returns to the still texture for the rest of the visit. 25 ms a
+           out because it builds the step tables). Above BUDGET_MS, or as soon
+           as the sum passes BUDGET_MS * MEASURE_STEPS, the page returns to the
+           still texture for the rest of the visit. The start-up (makeC4 and
+           the first tile) runs once, at the first start, and is reported in
+           data-paper on <html> beside the step time. 25 ms a
            step at 12 steps a second is 30 % of one processor core while a
            section is in view. */
         var BUDGET_MS = 25;
         var MEASURE_STEPS = 36;
 
-        /* The still texture's parameters, read off its SVG filter in head.html. */
-        var DESIGN = {
-          f0: 0.03, octaves: 4, surfaceScale: 2.8,
-          azimuth: 225, elevation: 62, slope: 1.7, intercept: -0.1,
-          ink: [90, 95, 101] /* #1a1d21 written in linearRGB by the filter, shown in sRGB */
-        };
+        /* The still texture's parameters (f0, octaves, surfaceScale, azimuth,
+           elevation, slope, intercept, ink as sRGB bytes), which build.py reads
+           off fluxstyle's wrinkle SVG, the same SVG the still ::before shows. */
+        var DESIGN = /* fluxstyle:paper-design */;
         var LIGHT = (function () {
           var a = (DESIGN.azimuth * Math.PI) / 180, e = (DESIGN.elevation * Math.PI) / 180;
           return [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
@@ -429,7 +430,7 @@
           return ND;
         }
         var E1 = [1 / Math.SQRT2, -1 / Math.SQRT2, 0], E2 = [1 / Math.sqrt(6), 1 / Math.sqrt(6), -2 / Math.sqrt(6)], E3 = [1 / Math.sqrt(3), 1 / Math.sqrt(3), 1 / Math.sqrt(3)];
-        var NOISE_SLOPE_RMS = (function () {
+        function slopeRms() { /* run once, inside makeC4, when the layer first starts */
           var s = 0, n = 6000;
           for (var i = 0; i < n; i++) {
             var x = i * 0.6180339 * 7.3, y = i * 0.4142 * 5.1, t = i * 0.271;
@@ -437,9 +438,8 @@
             var gx = r[0] * E1[0] + r[1] * E1[1] + r[2] * E1[2];
             s += gx * gx;
           }
-          return Math.sqrt(s / n);
-        })();
-        var SLOPE_RMS = 0.5 * DESIGN.f0 * Math.sqrt(DESIGN.octaves) * NOISE_SLOPE_RMS;
+          return 0.5 * DESIGN.f0 * Math.sqrt(DESIGN.octaves) * Math.sqrt(s / n);
+        }
 
         /* The still texture's lighting and colour mapping: the alpha of the ink for a
            height-field slope (gx, gy), times the field's calibration. The
@@ -519,7 +519,7 @@
             gam[q] = C4.rate0 * r * Math.sqrt(r * r + cr * cr);
             var2 += (Math.pow(2 * Math.PI * fx[q], 2) * S) / 2;
           }
-          var norm = SLOPE_RMS / Math.sqrt(var2); /* same slope strength as the still texture */
+          var norm = slopeRms() / Math.sqrt(var2); /* same slope strength as the still texture */
           var ar = new Float64Array(N), ai = new Float64Array(N);
           var r0 = rng(C4.seed);
           for (var p = 0; p < N; p++) { var g0 = gauss(r0); ar[p] = (sq[p] * g0[0]) / Math.SQRT2; ai[p] = (sq[p] * g0[1]) / Math.SQRT2; }
@@ -581,23 +581,32 @@
           };
         }
 
-        /* One simulation for the page, painted into a canvas in each section in
-           view. A canvas is as wide as its section and at most two viewports
-           tall (OVERSCAN), in CSS pixels (the field is smooth over 3 px cells,
-           so the device pixel ratio adds nothing), and sits over the visible
-           part of its section; it moves with every scroll frame and is
-           repainted from the latest tile. The pattern origin is the
-           document's, so the texture is fixed to the page and meets itself
-           across section borders. */
+        /* One simulation for the page, built when the layer first starts (a
+           section in view, the tab visible) and painted into a canvas in each
+           section in view. A canvas is as wide as its section and
+           vh * (1 + 2 * OVERSCAN) tall (vh the viewport height; never taller
+           than its section), in CSS pixels (the field is smooth over 3 px
+           cells, so the device pixel ratio adds nothing), centred on the
+           visible part of its section. Every step repaints and recentres it.
+           Between steps a scroll costs nothing while the visible part stays
+           more than RECENTRE of a viewport inside the canvas: the pattern is
+           fixed to the document, so a canvas that has not moved needs no
+           redraw; past that line the canvas is recentred and repainted from
+           the latest tile, which leaves OVERSCAN - RECENTRE of a viewport
+           (a quarter) as margin against the frame the browser may show before
+           the script runs. The pattern origin is the document's, so the
+           texture is fixed to the page and meets itself across section
+           borders. */
         var OVERSCAN = 0.5;
-        var sim = makeC4();
+        var RECENTRE = 0.25;
         var TILE_W = C4.NX * C4.cell, TILE_H = C4.NY * C4.cell;
         var STEP_DS = PAPER_SPEED / C4.fps;
         var root = document.documentElement;
         var layers = Array.prototype.map.call(document.querySelectorAll(".section"), function (el) {
-          return { el: el, canvas: null, ctx: null, pattern: null, gen: -1, inView: false };
+          return { el: el, canvas: null, ctx: null, pattern: null, gen: -1, inView: false, w: 0, h: 0, top: 0, docY: 0 };
         });
-        var inView = 0, gen = 0, dead = false, running = false, raf = 0, lastStep = 0, dirty = false;
+        var sim = null, startupMs = 0;
+        var inView = 0, gen = 0, dead = false, running = false, raf = 0, lastStep = 0, dirty = false, resized = false;
         var msSum = 0, msN = 0, steps = 0;
         function mod(a, n) { return ((a % n) + n) % n; }
 
@@ -608,7 +617,7 @@
           var ctx = c.getContext("2d");
           if (!ctx) throw new Error("paper wrinkle: the browser gave no 2D context for section #" + L.el.id);
           L.el.insertBefore(c, L.el.firstChild);
-          L.canvas = c; L.ctx = ctx; L.gen = -1;
+          L.canvas = c; L.ctx = ctx; L.gen = -1; L.w = 0; L.h = 0;
         }
         function detach(L) {
           if (!L.canvas) return;
@@ -617,17 +626,25 @@
           L.canvas.remove();
           L.canvas = null; L.ctx = null; L.pattern = null;
         }
-        function paintAll() {
+        /* force: a new tile or a resize repaints every canvas; otherwise a
+           canvas is repainted only when its visible part nears its edge. */
+        function paintAll(force) {
           var vh = innerHeight, sx = scrollX, sy = scrollY, geo = [], i, L;
           for (i = 0; i < layers.length; i++) { /* all reads first, then all writes */
             L = layers[i];
             if (!L.canvas) continue;
             var r = L.el.getBoundingClientRect();
-            /* The viewport plus OVERSCAN of it above and below, so a scroll
-               between two paints shows no bare strip at the edges. */
+            var w = Math.max(1, Math.round(r.width));
             var h = Math.max(1, Math.round(Math.min(vh * (1 + 2 * OVERSCAN), r.height)));
+            var docY = r.top + sy;
+            if (!force && L.w === w && L.h === h && L.docY === docY) {
+              var visTop = Math.max(0, -r.top), visBot = Math.min(r.height, vh - r.top);
+              var roomTop = L.top > 0 ? vh * RECENTRE : 0;
+              var roomBot = L.top + L.h < r.height - 0.5 ? vh * RECENTRE : 0;
+              if (visTop >= L.top + roomTop && visBot <= L.top + L.h - roomBot) continue;
+            }
             var top = Math.round(Math.min(Math.max(0, -r.top - vh * OVERSCAN), Math.max(0, r.height - h)));
-            geo.push({ L: L, w: Math.max(1, Math.round(r.width)), h: h, top: top, x: r.left + sx, y: r.top + sy + top });
+            geo.push({ L: L, w: w, h: h, top: top, x: r.left + sx, y: docY + top, docY: docY });
           }
           for (i = 0; i < geo.length; i++) {
             var g = geo[i], c = g.L.canvas, ctx = g.L.ctx;
@@ -636,6 +653,7 @@
               c.style.width = g.w + "px"; c.style.height = g.h + "px";
             }
             c.style.top = g.top + "px";
+            g.L.w = g.w; g.L.h = g.h; g.L.top = g.top; g.L.docY = g.docY;
             if (g.L.gen !== gen) { g.L.pattern = ctx.createPattern(sim.tile, "repeat"); g.L.gen = gen; }
             var ox = mod(g.x, TILE_W), oy = mod(g.y, TILE_H);
             ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -647,11 +665,25 @@
             g.L.el.classList.add("paper-moving");
           }
         }
-        function giveUp(meanMs) {
+        function onScroll() { dirty = true; }
+        function onResize() { dirty = true; resized = true; }
+        function onVisibility() {
+          if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; running = false; }
+          else start();
+        }
+        function giveUp(meanMs, over) {
           dead = true;
+          running = false;
+          if (raf) cancelAnimationFrame(raf);
+          raf = 0;
           io.disconnect();
+          removeEventListener("scroll", onScroll);
+          removeEventListener("resize", onResize);
+          document.removeEventListener("visibilitychange", onVisibility);
           layers.forEach(detach);
-          root.setAttribute("data-paper", "still: " + meanMs.toFixed(1) + " ms a step is over the " + BUDGET_MS + " ms budget");
+          sim = null;
+          root.setAttribute("data-paper", "still: " + over + ", " + meanMs.toFixed(1) + " ms a step against the " +
+            BUDGET_MS + " ms budget (start-up " + startupMs.toFixed(0) + " ms)");
         }
         function frame(now) {
           raf = 0;
@@ -662,31 +694,40 @@
             sim.step(STEP_DS);
             sim.render();
             gen++;
-            paintAll();
+            paintAll(true);
             var ms = performance.now() - t0;
             steps++;
             if (steps > 1 && msN < MEASURE_STEPS) {
               msSum += ms; msN++;
+              /* A sum past the whole window's budget fails before the window ends. */
+              if (msSum > BUDGET_MS * MEASURE_STEPS) { giveUp(msSum / msN, "over budget after " + msN + " steps"); return; }
               if (msN === MEASURE_STEPS) {
                 var mean = msSum / msN;
-                root.setAttribute("data-paper", "moving: " + mean.toFixed(1) + " ms a step, budget " + BUDGET_MS + " ms");
-                if (mean > BUDGET_MS) { giveUp(mean); running = false; return; }
+                if (mean > BUDGET_MS) { giveUp(mean, "mean over budget"); return; }
+                root.setAttribute("data-paper", "moving: " + mean.toFixed(1) + " ms a step, budget " + BUDGET_MS +
+                  " ms (start-up " + startupMs.toFixed(0) + " ms)");
               }
             }
           } else if (dirty) {
-            paintAll();
+            paintAll(resized);
           }
           dirty = false;
+          resized = false;
           raf = requestAnimationFrame(frame);
         }
         function start() {
           if (running || dead || document.hidden || inView === 0) return;
+          if (!sim) {
+            var t0 = performance.now();
+            sim = makeC4();
+            sim.render();
+            startupMs = performance.now() - t0;
+          }
           running = true;
           lastStep = 0;
           raf = requestAnimationFrame(frame);
         }
 
-        sim.render();
         var io = new IntersectionObserver(function (entries) {
           entries.forEach(function (e) {
             var L = null;
@@ -700,12 +741,9 @@
           start();
         });
         layers.forEach(function (L) { io.observe(L.el); });
-        addEventListener("scroll", function () { dirty = true; }, { passive: true });
-        addEventListener("resize", function () { dirty = true; });
-        document.addEventListener("visibilitychange", function () {
-          if (document.hidden) { if (raf) cancelAnimationFrame(raf); raf = 0; running = false; }
-          else start();
-        });
+        addEventListener("scroll", onScroll, { passive: true });
+        addEventListener("resize", onResize);
+        document.addEventListener("visibilitychange", onVisibility);
       })();
     </script>
   </body>

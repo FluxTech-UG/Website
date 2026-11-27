@@ -7,7 +7,10 @@ Single-page marketing site for FluxTech, hosted on GitHub Pages: a hand-authored
 time: the brand-core `:root` tokens (`fluxstyle.brand_css()`, injected at the
 `/* fluxstyle:brand-tokens */` marker in `sections/head.html`), the web-font
 `<link>` (`fluxstyle.font_link_tag()`, at the `<!-- fluxstyle:font-link -->`
-marker), the three logo SVGs (`fluxstyle.logo_path()` → `assets/images/`), and the
+marker), the paper-wrinkle SVG (`fluxstyle.paper_texture_svg()`, as the still texture's
+data URI at `/* fluxstyle:paper-svg */` in `head.html`, and its filter parameters and ink as
+the moving layer's `DESIGN` at `/* fluxstyle:paper-design */` in `closing.html`, the ink
+checked against `--c-ink`), the three logo SVGs (`fluxstyle.logo_path()` → `assets/images/`), and the
 nine disc icons (`fluxstyle.icon_page()` → `assets/images/icon-*.png`).
 `build.py` starts no browser and no process: for each icon PNG to draw it writes the
 page beside the PNG (`icon-*.png.html`, git-ignored, never served) and prints the
@@ -144,23 +147,28 @@ The paper-wrinkle texture on every section moves like a fluid at its critical po
 last script in `closing.html` runs one simulation for the page (a spectral Langevin model of
 critical density fluctuations on a periodic grid, so a seamless tile; grid, cell size and
 step rate are its `C4` constants), lights it like the still texture and paints it into a
-`.paper-live` canvas in each section in view: as wide as the section, the viewport plus
-`OVERSCAN` tall, in CSS pixels, placed over the visible part, with the pattern fixed to the
-document so it meets itself across section borders. A painted section carries `.paper-moving`, which
-hides its `.section::before`, the still SVG texture. Its two tunables: strength is
-`--paper-strength` on `:root` in `head.html` (a multiple of the designed texture, shared
-with the still fallback), speed is `PAPER_SPEED` at the top of that script. Its cost guards:
-it stops while the tab is hidden or no section is in view, and when the mean step plus paint
-of its first `MEASURE_STEPS` steps is over `BUDGET_MS` it returns to the still texture for the visit (the
-outcome is written to `data-paper` on `<html>`). Reduced-motion and no-JS visitors get the
-still texture at the same strength.
+`.paper-live` canvas in each section in view: as wide as the section and
+`vh * (1 + 2 * OVERSCAN)` tall (vh the viewport height, never taller than the section), in
+CSS pixels, centred on the visible part, with the pattern fixed to the document so it meets
+itself across section borders. Each step repaints it; between steps a scroll repaints a
+canvas only when its visible part comes within `RECENTRE` of a viewport of its edge. A
+painted section carries `.paper-moving`, which hides its `.section::before`, the still SVG
+texture. Its two tunables: strength is `--paper-strength` on `:root` in `head.html` (the
+shown strength as a multiple of the designed texture, the SVG at opacity 0.1; shared with
+the still fallback), speed is `PAPER_SPEED` at the top of that script. Its cost guards: the
+simulation is built only when a section is first in view with the tab visible; it stops
+while the tab is hidden or no section is in view; and when the step plus paint time of its
+first `MEASURE_STEPS` steps averages over `BUDGET_MS` (or their sum passes the whole
+window's budget earlier) it returns to the still texture for the visit and releases its
+listeners and memory (the outcome is written to `data-paper` on `<html>`). Reduced-motion
+and no-JS visitors get the still texture at the same strength.
 
 Either layer integrates the visitor's scrolling within its section: its opacity is the
 section's `--paper-alpha`, the one mapping of the `--paper` custom property, which the
 `closing.html` integrator raises by `0.8 × Σ|Δp|` (p = the section's scroll-through
-progress, so one full pass lands on the texture as designed, and scrolling back over the
-section saturates a fifth deeper) from a rest value of 12 % of the designed texture.
-Reduced-motion and no-JS visitors get the designed value, static.
+progress, so one full pass lands on the shown strength, and scrolling back over the
+section saturates a fifth deeper) from a rest value of 12 % of the shown strength.
+Reduced-motion and no-JS visitors get the shown strength, static.
 
 ## Build Script Behavior
 
