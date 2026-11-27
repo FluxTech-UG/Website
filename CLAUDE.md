@@ -142,16 +142,16 @@ with `--height` taller than the whole page (15000 px covers it, with `--wait-ms 
 
 The paper-wrinkle texture on every section moves like a fluid at its critical point. The
 last script in `closing.html` runs one simulation for the page (a spectral Langevin model of
-critical density fluctuations on a 512 by 256 grid of 3 px cells, so a seamless tile of 1536
-by 768 px, stepped 12 times a second), lights it like the still texture and paints it into a
-`.paper-live` canvas in each section in view: as wide as the section, at most one viewport
-tall, in CSS pixels, placed over the visible part, with the pattern fixed to the document so
-it meets itself across section borders. A painted section carries `.paper-moving`, which
+critical density fluctuations on a periodic grid, so a seamless tile; grid, cell size and
+step rate are its `C4` constants), lights it like the still texture and paints it into a
+`.paper-live` canvas in each section in view: as wide as the section, the viewport plus
+`OVERSCAN` tall, in CSS pixels, placed over the visible part, with the pattern fixed to the
+document so it meets itself across section borders. A painted section carries `.paper-moving`, which
 hides its `.section::before`, the still SVG texture. Its two tunables: strength is
 `--paper-strength` on `:root` in `head.html` (a multiple of the designed texture, shared
 with the still fallback), speed is `PAPER_SPEED` at the top of that script. Its cost guards:
 it stops while the tab is hidden or no section is in view, and when the mean step plus paint
-of its first 36 steps is over `BUDGET_MS` it returns to the still texture for the visit (the
+of its first `MEASURE_STEPS` steps is over `BUDGET_MS` it returns to the still texture for the visit (the
 outcome is written to `data-paper` on `<html>`). Reduced-motion and no-JS visitors get the
 still texture at the same strength.
 

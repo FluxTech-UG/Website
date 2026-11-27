@@ -366,7 +366,7 @@
         var BUDGET_MS = 25;
         var MEASURE_STEPS = 36;
 
-        /* Today's still texture, read off its SVG filter in head.html. */
+        /* The still texture's parameters, read off its SVG filter in head.html. */
         var DESIGN = {
           f0: 0.03, octaves: 4, surfaceScale: 2.8,
           azimuth: 225, elevation: 62, slope: 1.7, intercept: -0.1,
@@ -383,10 +383,10 @@
            tile repeats every 1536 by 768 px with no seam (it is periodic).
            fc: the correlation frequency; fmax: the fine cutoff; rate0: the
            relaxation rate at f0; fps: steps a second; strength: the field's
-           calibration against today's texture, measured on the trial page. */
+           calibration against the still texture, set by measurement. */
         var C4 = { NX: 512, NY: 256, cell: 3, fc: 0.008, fmax: 0.1, rate0: 0.075, fps: 12, seed: 7, strength: 1.15 };
 
-        /* Slope strength of today's texture. The still texture is a four-octave
+        /* Slope strength of the still texture, a four-octave
            gradient-noise height field A = 0.5 + 0.5 * sum a_k n(f_k x) with
            a_k f_k = f0; the RMS of one slope component of the unit noise is
            measured once here, on a plane cut through the 3-D noise lattice. */
@@ -441,7 +441,7 @@
         })();
         var SLOPE_RMS = 0.5 * DESIGN.f0 * Math.sqrt(DESIGN.octaves) * NOISE_SLOPE_RMS;
 
-        /* Today's lighting and colour mapping: the alpha of the ink for a
+        /* The still texture's lighting and colour mapping: the alpha of the ink for a
            height-field slope (gx, gy), times the field's calibration. The
            layer's opacity (--paper-alpha) carries the designed 0.1, the
            strength tunable and the scroll integrator. */
@@ -519,7 +519,7 @@
             gam[q] = C4.rate0 * r * Math.sqrt(r * r + cr * cr);
             var2 += (Math.pow(2 * Math.PI * fx[q], 2) * S) / 2;
           }
-          var norm = SLOPE_RMS / Math.sqrt(var2); /* same slope strength as today's texture */
+          var norm = SLOPE_RMS / Math.sqrt(var2); /* same slope strength as the still texture */
           var ar = new Float64Array(N), ai = new Float64Array(N);
           var r0 = rng(C4.seed);
           for (var p = 0; p < N; p++) { var g0 = gauss(r0); ar[p] = (sq[p] * g0[0]) / Math.SQRT2; ai[p] = (sq[p] * g0[1]) / Math.SQRT2; }
@@ -582,11 +582,14 @@
         }
 
         /* One simulation for the page, painted into a canvas in each section in
-           view. A canvas is as wide as its section and at most one viewport
-           tall, in CSS pixels (the field is smooth over 3 px cells, so the
-           device pixel ratio adds nothing), and sits over the visible part of
-           its section. The pattern origin is the document's, so the texture is
-           fixed to the page and meets itself across section borders. */
+           view. A canvas is as wide as its section and at most two viewports
+           tall (OVERSCAN), in CSS pixels (the field is smooth over 3 px cells,
+           so the device pixel ratio adds nothing), and sits over the visible
+           part of its section; it moves with every scroll frame and is
+           repainted from the latest tile. The pattern origin is the
+           document's, so the texture is fixed to the page and meets itself
+           across section borders. */
+        var OVERSCAN = 0.5;
         var sim = makeC4();
         var TILE_W = C4.NX * C4.cell, TILE_H = C4.NY * C4.cell;
         var STEP_DS = PAPER_SPEED / C4.fps;
@@ -620,8 +623,10 @@
             L = layers[i];
             if (!L.canvas) continue;
             var r = L.el.getBoundingClientRect();
-            var h = Math.max(1, Math.round(Math.min(vh, r.height)));
-            var top = Math.round(Math.min(Math.max(0, -r.top), Math.max(0, r.height - h)));
+            /* The viewport plus OVERSCAN of it above and below, so a scroll
+               between two paints shows no bare strip at the edges. */
+            var h = Math.max(1, Math.round(Math.min(vh * (1 + 2 * OVERSCAN), r.height)));
+            var top = Math.round(Math.min(Math.max(0, -r.top - vh * OVERSCAN), Math.max(0, r.height - h)));
             geo.push({ L: L, w: Math.max(1, Math.round(r.width)), h: h, top: top, x: r.left + sx, y: r.top + sy + top });
           }
           for (i = 0; i < geo.length; i++) {
