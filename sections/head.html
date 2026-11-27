@@ -597,7 +597,19 @@
          --a the opacity, both set by the script), so every letter's own
          colour runs into its side; the whole line leans back four degrees so
          the block stands on the page. Without the script the hero shows the
-         face alone. */
+         face alone.
+         The hero's depth carries a sound wave: while the line is in view
+         (tab visible, motion allowed) the script adds .is-wave, the stack
+         reaches --wave-peak, and each side layer k is masked to the stretch
+         of the line where the wave's depth reaches it, so the block is thick
+         at crests and thin at troughs. Depth runs between --wave-floor and
+         --wave-peak along x, one wavelength every --wave-length; the swell
+         travels at --wave-speed or, in standing mode, pulses in place with
+         fixed nodes. Every wrapped line takes the same profile at the same x,
+         a plane wavefront crossing the block. Each layer's half-width --w
+         (a share of the wavelength tile) and the shift --wave-phase (a share
+         of a wavelength) are written by the script; with reduced motion the
+         still stack of --side-depth stays. */
       .h-section,
       .hero__tagline {
         position: relative;
@@ -673,9 +685,37 @@
         --side-veil-near: 0.13;
         --side-veil-far: 0.75;
         --side-curve: 0.8;
+        --wave-peak: 0.38em; /* thickness of the block at a crest (em of the line's type: 18px on desktop, 11px on a phone) */
+        --wave-floor: 0.06em; /* thickness at a trough (em), below --wave-peak */
+        --wave-length: 6em; /* crest to crest along the line (em of the line's type) */
+        --wave-speed: 3em; /* how far the swell moves each second (em); with the length it sets the beat */
+        --wave-mode: travelling; /* travelling: the swell runs along the line; standing: it pulses in place */
+        --wave-edge: 2%; /* half the fade at each end of a layer's stretch, a share of the wavelength: smooths the steps between layers */
         --side-step: calc(var(--side-depth) / var(--side-n));
         transform: perspective(700px) rotateX(4deg);
         transform-origin: 50% 100%;
+      }
+      .hero__tagline.is-wave {
+        --side-step: calc(var(--wave-peak) / var(--side-n));
+      }
+      /* Layer k shows over the middle 2 * --w of each wavelength tile (the
+         crest sits at the tile's centre), its ends faded over --wave-edge. */
+      .hero__tagline.is-wave > .side {
+        --m: linear-gradient(
+          90deg,
+          transparent calc(50% - var(--w) - var(--wave-edge)),
+          #000 calc(50% - var(--w) + var(--wave-edge)),
+          #000 calc(50% + var(--w) - var(--wave-edge)),
+          transparent calc(50% + var(--w) + var(--wave-edge))
+        );
+        -webkit-mask-image: var(--m);
+        mask-image: var(--m);
+        -webkit-mask-size: var(--wave-length) 100%;
+        mask-size: var(--wave-length) 100%;
+        -webkit-mask-repeat: repeat-x;
+        mask-repeat: repeat-x;
+        -webkit-mask-position: calc(var(--wave-length) * var(--wave-phase)) 0;
+        mask-position: calc(var(--wave-length) * var(--wave-phase)) 0;
       }
       .hero__tagline > .side {
         position: absolute;

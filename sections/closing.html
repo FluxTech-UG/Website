@@ -89,29 +89,6 @@
           document.querySelectorAll('.primary-nav a, .dot-nav a, .brand')
         );
 
-        /* Hero block sides: copies of the tagline behind its face, each a
-           little further down-right and under a thicker veil; the counts,
-           depth and curve are the custom properties on .hero__tagline in
-           head.html, read here so the CSS stays the one place they live. */
-        var hero = document.querySelector(".hero__tagline[data-text]");
-        if (hero) {
-          var heroStyle = getComputedStyle(hero);
-          var num = function (name) { return parseFloat(heroStyle.getPropertyValue(name)); };
-          var SIDES = num("--side-n");
-          var near = num("--side-veil-near"), far = num("--side-veil-far"), curve = num("--side-curve");
-          var face = hero.querySelector(".face");
-          for (var k = SIDES; k >= 1; k--) {
-            var side = document.createElement("span");
-            side.className = "side";
-            side.setAttribute("aria-hidden", "true");
-            side.textContent = hero.getAttribute("data-text");
-            var t = (k - 1) / (SIDES - 1);
-            side.style.setProperty("--k", String(k));
-            side.style.setProperty("--a", (near + (far - near) * Math.pow(t, curve)).toFixed(3));
-            hero.insertBefore(side, face);
-          }
-        }
-
         /* Side dots: --n (count) on the nav, --i (index) on each item, so the
            CSS turns dot i by i/n of a rotation (see .dot-nav__dot in head.html). */
         var dotNav = document.querySelector(".dot-nav");
@@ -333,6 +310,151 @@
         document.addEventListener("keydown", function (e) {
           if (e.key === "Escape" && lb.classList.contains("is-visible")) closeVideo();
         });
+      })();
+    </script>
+
+    <script>
+      /* -------------------------------------------------------------------
+         Hero block: the sides of the hero line and the sound wave in them.
+         Its own script block, so a missing tunable stops only this part.
+         The sides are copies of the tagline behind its face, each a little
+         further down-right and under a thicker veil. While the line is in
+         view, the tab visible and motion allowed, the block's depth carries
+         a wave: depth(x, t) = mid + amp * p(x, t), between --wave-floor and
+         --wave-peak, with p = cos(2 pi (x / L - f t)) travelling or
+         cos(2 pi x / L) cos(2 pi f t) standing (L the wavelength, f =
+         speed / L). Layer k (at depth k * peak / n) shows only where the
+         depth reaches it: over a centred stretch of each wavelength tile of
+         half-width acos(c) / 2 pi, c the layer's level on the -1..1 scale
+         (divided by |cos 2 pi f t| when standing, the tile shifted half a
+         wavelength while that cosine is negative). Per frame the script
+         writes --wave-phase on the line (travelling) or each layer's --w
+         (standing); the browser repaints the masked side layers. Every
+         tunable is a custom property on .hero__tagline in head.html, read
+         here so the CSS stays the one place they live.
+         ------------------------------------------------------------------- */
+      (function () {
+        "use strict";
+        /* hero-block:start */
+        function heroBlock(hero) {
+          var style = getComputedStyle(hero);
+          function raw(name) {
+            var v = style.getPropertyValue(name).trim();
+            if (!v) throw new Error("hero block: " + name + " is not set on .hero__tagline (sections/head.html)");
+            return v;
+          }
+          function number(name) {
+            var v = raw(name), n = Number(v);
+            if (!isFinite(n)) throw new Error("hero block: " + name + " is '" + v + "', a plain number is needed");
+            return n;
+          }
+          function length(name, unit) {
+            var v = raw(name), m = /^(\d*\.?\d+)([a-z]+)$/.exec(v);
+            if (!m || m[2] !== unit) throw new Error("hero block: " + name + " is '" + v + "', a length in " + unit + " is needed");
+            return parseFloat(m[1]);
+          }
+          var SIDES = number("--side-n");
+          if (!(SIDES >= 2 && SIDES === Math.round(SIDES))) throw new Error("hero block: --side-n is " + SIDES + ", a whole number of at least 2 is needed");
+          var near = number("--side-veil-near"), far = number("--side-veil-far"), curve = number("--side-curve");
+          var peak = length("--wave-peak", "em"), floor = length("--wave-floor", "em");
+          if (!(floor < peak)) throw new Error("hero block: --wave-floor (" + floor + "em) must lie below --wave-peak (" + peak + "em)");
+          var waveLength = length("--wave-length", "em"), speed = length("--wave-speed", "em");
+          if (!(waveLength > 0)) throw new Error("hero block: --wave-length must be above zero");
+          var mode = raw("--wave-mode");
+          if (mode !== "travelling" && mode !== "standing") throw new Error("hero block: --wave-mode is '" + mode + "', travelling or standing is needed");
+          raw("--wave-edge"); /* used by the CSS mask alone; checked here so a missing one is named */
+          var face = hero.querySelector(".face");
+          if (!face) throw new Error("hero block: .hero__tagline has no .face span");
+
+          var sides = [], level = [], lastW = [];
+          var mid = (peak + floor) / 2, amp = (peak - floor) / 2, freq = speed / waveLength;
+          for (var k = SIDES; k >= 1; k--) {
+            var side = document.createElement("span");
+            side.className = "side";
+            side.setAttribute("aria-hidden", "true");
+            side.textContent = hero.getAttribute("data-text");
+            var t = (k - 1) / (SIDES - 1);
+            side.style.setProperty("--k", String(k));
+            side.style.setProperty("--a", (near + (far - near) * Math.pow(t, curve)).toFixed(3));
+            hero.insertBefore(side, face);
+            sides[k - 1] = side;
+            level[k - 1] = ((k * peak) / SIDES - mid) / amp;
+          }
+
+          /* scale: the wave's amplitude now as a share of its full swing */
+          function setWidths(scale) {
+            for (var i = 0; i < SIDES; i++) {
+              var c = scale > 1e-6 ? level[i] / scale : level[i] > 0 ? Infinity : -Infinity;
+              var w = c <= -1 ? 50 : c >= 1 ? 0 : (100 * Math.acos(c)) / (2 * Math.PI);
+              w = Math.round(w * 100) / 100;
+              if (w === lastW[i]) continue;
+              lastW[i] = w;
+              /* a layer the wave reaches everywhere gets its edges pushed out of the tile */
+              sides[i].style.setProperty("--w", (w >= 50 ? 60 : w) + "%");
+              sides[i].style.visibility = w === 0 ? "hidden" : "";
+            }
+          }
+          var lastPhase = null;
+          function setPhase(phase) {
+            var p = phase.toFixed(4);
+            if (p === lastPhase) return;
+            lastPhase = p;
+            hero.style.setProperty("--wave-phase", p);
+          }
+
+          var reduce = matchMedia("(prefers-reduced-motion: reduce)");
+          var inView = !("IntersectionObserver" in window), raf = 0, t0 = performance.now();
+          function frame(now) {
+            var s = (now - t0) / 1000;
+            if (mode === "travelling") {
+              setPhase((((freq * s) % 1) + 1) % 1);
+            } else {
+              var g = Math.cos(2 * Math.PI * freq * s);
+              setWidths(Math.abs(g));
+              setPhase(g < 0 ? 0.5 : 0);
+            }
+            raf = requestAnimationFrame(frame);
+          }
+          function update() {
+            var motion = !reduce.matches;
+            hero.classList.toggle("is-wave", motion);
+            var run = motion && inView && document.visibilityState === "visible";
+            if (run && !raf) {
+              raf = requestAnimationFrame(frame);
+            } else if (!run && raf) {
+              cancelAnimationFrame(raf);
+              raf = 0;
+            }
+          }
+          setWidths(1);
+          setPhase(0);
+          var io = null;
+          if (!inView) {
+            io = new IntersectionObserver(function (entries) {
+              inView = entries[entries.length - 1].isIntersecting;
+              update();
+            });
+            io.observe(hero);
+          }
+          document.addEventListener("visibilitychange", update);
+          reduce.addEventListener("change", update);
+          update();
+
+          /* undo everything (the tuning page calls this before a new setting) */
+          return function stop() {
+            if (raf) cancelAnimationFrame(raf);
+            raf = 0;
+            if (io) io.disconnect();
+            document.removeEventListener("visibilitychange", update);
+            reduce.removeEventListener("change", update);
+            sides.forEach(function (s) { s.remove(); });
+            hero.classList.remove("is-wave");
+            hero.style.removeProperty("--wave-phase");
+          };
+        }
+        /* hero-block:end */
+        var hero = document.querySelector(".hero__tagline[data-text]");
+        if (hero) heroBlock(hero);
       })();
     </script>
 
