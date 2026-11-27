@@ -874,6 +874,10 @@
       }
       .btn--primary {
         background: var(--grad);
+        /* The gradient spans the button's 1px transparent border too; sized to
+           the padding box it would repeat under the border and show its far
+           end as a sliver on each side. */
+        background-origin: border-box;
         color: #fff;
         box-shadow: var(--shadow);
       }
