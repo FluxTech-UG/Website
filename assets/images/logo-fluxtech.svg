@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      viewBox="209.78 261.89 607.69 542.28" width="608" height="542" role="img">
-  <!-- FluxTech stacked lockup: gradient icon + black wordmark. Transparent. -->
+  <!-- FluxTech stacked lockup: flow-pattern gradient icon + black wordmark. Transparent. -->
   <defs>
     <linearGradient id="iconStops">
       <stop offset="0"          stop-color="#b5f200" stop-opacity="1"/>

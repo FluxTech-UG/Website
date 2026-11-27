@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      viewBox="330.48 263.89 363.39 357.12" width="363" height="357" role="img">
-  <!-- FluxTech icon (gradient swirl). Transparent, self-contained. -->
+  <!-- FluxTech icon (gradient swirl with its flow pattern). Transparent, self-contained. -->
   <defs>
     <linearGradient id="iconStops">
       <stop offset="0"          stop-color="#b5f200" stop-opacity="1"/>
