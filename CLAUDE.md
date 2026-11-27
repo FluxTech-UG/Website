@@ -286,8 +286,10 @@ any working folder (`python3 <repo>/build.py`).
   placeholder injection, `SECTION_ORDER`, key-validation). Keep markdown conversion and the
   `.p` paragraph wrapping working.
 - The **Status** section states where the company stands now and how to get in touch; it
-  carries no funding ask, no round figure and no grant arithmetic (the Funding repo's
-  posture is the source: `Funding/company/fluxtech-shared/SKILL.md`, Funding Posture).
+  carries no funding ask, no round figure, no amount and no grant arithmetic (the Funding
+  repo's posture is the source: `Funding/company/fluxtech-shared/SKILL.md`, Funding
+  Posture). It never says "not raising": John's choice is to let the dated progress
+  ledger speak, with the WIPANO grant as one of its dated lines.
 - The eight content sections + hero, all copy, the IEA chart, headshots, partner logos, icons,
   the heat-modulation diagram, and external links.
 - The navigation system and reveal/motion behaviour described above. If you add a section,
