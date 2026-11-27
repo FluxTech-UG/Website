@@ -49,6 +49,15 @@ SECTION_ORDER = [
 
 SECTIONS_DIR = "sections"
 
+# The flow fill (fluxstyle.flow_css): the logo's fractal flow pattern laid over the brand
+# gradient on the hero line, the section headings, the primary button, the step circles,
+# the video play button and the nine disc icons. These two values set it for the CSS and
+# the icons alike: grain is one of fluxstyle.GRAINS (wide, medium, fine), strength one of
+# fluxstyle.STRENGTHS (1, 2, 3). After a change, `python3 build.py --icons`, send each
+# shot line, then `python3 build.py`: a plain build redraws no icon for a new setting.
+FLOW_GRAIN = "fine"
+FLOW_STRENGTH = 1
+
 # Public copy that is false until the priority patent filing exists (and, in Germany,
 # misleading advertising). Matched case-insensitively on whole words in every content
 # value; a hit blocks the build and the dry run. Retire a phrase here once it is true.
@@ -79,11 +88,33 @@ PAPER_SVG_MARKER = "/* fluxstyle:paper-svg */"
 PAPER_DESIGN_MARKER = "/* fluxstyle:paper-design */"
 
 
+def flow_fill_css():
+    """The flow fill's properties at FLOW_STRENGTH (fluxstyle.flow_css, the tile's data
+    URI once), then the site's two aliases for FLOW_GRAIN: --flow-fill (the layers as a
+    shorthand list) and --flow-fill-size (their size list). head.html names only the
+    aliases, --flow-image and --flow-repeat, so the grain lives here alone. Refuses an
+    alias target flow_css does not write: an unresolved var() would void the whole
+    background of the lettering, whose colour is transparent, and the headings would vanish."""
+    if FLOW_GRAIN not in fluxstyle.GRAINS:
+        raise ValueError(f"FLOW_GRAIN {FLOW_GRAIN!r}: fluxstyle's grains are {sorted(fluxstyle.GRAINS)}")
+    if FLOW_STRENGTH not in fluxstyle.STRENGTHS:
+        raise ValueError(f"FLOW_STRENGTH {FLOW_STRENGTH!r}: fluxstyle's strengths are {fluxstyle.STRENGTHS}")
+    css = fluxstyle.flow_css(strength=FLOW_STRENGTH)
+    suffix = "" if FLOW_GRAIN == "wide" else f"-{FLOW_GRAIN}"
+    box, size = f"--flow{suffix}", f"--flow-size{suffix}"
+    for prop in (box, size, "--flow-image", "--flow-repeat"):
+        if f"\n  {prop}:" not in css:
+            raise ValueError(f"fluxstyle.flow_css() writes no {prop}; the site's flow aliases need it")
+    return (css + "/* The site's flow grain (FLOW_GRAIN in build.py). */\n"
+            f":root {{\n  --flow-fill: var({box});\n  --flow-fill-size: var({size});\n}}\n")
+
+
 def inject_brand(template):
     """Fill the fluxstyle markers in the assembled template: the brand-core
-    :root tokens (brand_css), the web-font <link> (font_link_tag) and the paper
-    texture (paper_svg_uri, paper_design_js). All come from fluxstyle, so the
-    site never re-types a brand hex, gradient, font or wrinkle parameter.
+    :root tokens (brand_css) followed by the flow fill (flow_fill_css), the
+    web-font <link> (font_link_tag) and the paper texture (paper_svg_uri,
+    paper_design_js). All come from fluxstyle, so the site never re-types a
+    brand hex, gradient, font, flow tile or wrinkle parameter.
     Fail loud if a marker is missing: a silently un-injected brand is the exact
     drift consuming fluxstyle is meant to prevent.
     """
@@ -92,7 +123,8 @@ def inject_brand(template):
             raise ValueError(f"fluxstyle marker in sections/ {template.count(marker)} times, "
                              f"expected once: {marker}")
     svg = fluxstyle.paper_texture_svg()
-    template = template.replace(BRAND_TOKENS_MARKER, fluxstyle.brand_css().strip())
+    template = template.replace(BRAND_TOKENS_MARKER,
+                                fluxstyle.brand_css().strip() + "\n" + flow_fill_css().strip())
     template = template.replace(FONT_LINK_MARKER, fluxstyle.font_link_tag())
     template = template.replace(PAPER_SVG_MARKER, paper_svg_uri(svg))
     template = template.replace(PAPER_DESIGN_MARKER, paper_design_js(svg))
@@ -154,7 +186,9 @@ def sync_logo_assets():
 
 
 # The disc icons are drawn from fluxstyle (fluxstyle.icon_page: a white glyph on
-# a disc that carries the logo's own gradient). build.py writes each icon's page
+# a disc that carries the logo's own gradient under the flow fill at FLOW_GRAIN and
+# FLOW_STRENGTH, its grain set for the size the page shows the disc, read from
+# head.html by icon_shown_px). build.py writes each icon's page
 # beside its PNG (`<name>.png.html`, git-ignored) and prints the shot line that
 # draws it; the PNG is made by sending that line. Site file name → fluxstyle glyph.
 ICONS = {
@@ -169,6 +203,29 @@ ICONS = {
     "icon-regulation-mandates": "mandates",
 }
 ICON_PX = 400
+# CSS px per rem: head.html sets `html { font-size: 100% }`, the browser's default 16 px.
+ROOT_PX = 16
+
+
+def icon_shown_px(template):
+    """{site icon file name: the disc's shown width in CSS px}, from the template: the
+    class of the icon's <img> in sections/ and that class's first (desktop) `width: Nrem`
+    in head.html. Refuses an icon placed under no class or under two, and a class
+    whose width is not in rem."""
+    shown = {}
+    for filename in ICONS:
+        classes = set(re.findall(rf'<img class="([\w-]+)" src="assets/images/{re.escape(filename)}\.png',
+                                 template))
+        if len(classes) != 1:
+            raise ValueError(f"{filename}.png sits under {len(classes)} <img> classes in sections/, "
+                             f"expected one: {sorted(classes)}")
+        cls = classes.pop()
+        m = re.search(rf"\n\s*\.{re.escape(cls)}\s*\{{[^}}]*?\bwidth:\s*([\d.]+)rem;", template)
+        if not m:
+            raise ValueError(f"head.html: no `width: <n>rem` in the .{cls} rule; the flow grain of "
+                             f"{filename}.png needs the disc's shown size")
+        shown[filename] = float(m.group(1)) * ROOT_PX
+    return shown
 
 # The last line of a complete build, which has no job to print.
 NO_JOBS_LINE = "Nothing to draw: every icon PNG is in place, no shot line to send."
@@ -186,7 +243,7 @@ def icon_to_draw(dest):
     return os.path.isfile(page) and os.path.getmtime(page) > os.path.getmtime(dest)
 
 
-def icon_jobs(force=False):
+def icon_jobs(template, force=False):
     """The fluxstyle.ShotJob of every disc icon to draw into assets/images/: with
     ``force`` (`--icons`, after a fluxstyle change) all nine, else each icon whose
     PNG is missing or older than its page (an icon is drawn again while its page
@@ -194,11 +251,13 @@ def icon_jobs(force=False):
     nothing; fluxstyle refuses a path holding a shell character with ValueError
     before the page is written."""
     dest_dir = os.path.join("assets", "images")
+    shown = icon_shown_px(template)
     jobs = []
     for filename, glyph in ICONS.items():
         dest = os.path.join(dest_dir, f"{filename}.png")
         if force or icon_to_draw(dest):
-            jobs.append(fluxstyle.icon_page(glyph, dest, size=ICON_PX))
+            jobs.append(fluxstyle.icon_page(glyph, dest, size=ICON_PX, flow=shown[filename],
+                                            grain=FLOW_GRAIN, strength=FLOW_STRENGTH))
     print(f"Icons: {len(jobs)} to draw with shot, {len(ICONS) - len(jobs)} kept.")
     return jobs
 
@@ -317,7 +376,7 @@ def build(check_only=False, icons=False):
         sys.exit(0)
 
     sync_logo_assets()
-    jobs = icon_jobs(force=icons)
+    jobs = icon_jobs(template, force=icons)
     if jobs:
         print(f"Stopped before index.html: {len(jobs)} icon PNGs are to be drawn. Send each "
               "shot line below as its own command, then rerun `python3 build.py`.")

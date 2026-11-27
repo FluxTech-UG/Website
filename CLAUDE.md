@@ -5,13 +5,20 @@ Single-page marketing site for FluxTech, hosted on GitHub Pages: a hand-authored
 
 **In this repo.** `build.py` pulls the brand surface from `fluxstyle` at build
 time: the brand-core `:root` tokens (`fluxstyle.brand_css()`, injected at the
-`/* fluxstyle:brand-tokens */` marker in `sections/head.html`), the web-font
+`/* fluxstyle:brand-tokens */` marker in `sections/head.html`) followed by the flow fill
+(`fluxstyle.flow_css()`, the logo's fractal flow pattern: the tile's data URI once, plus
+the site's two aliases `--flow-fill` and `--flow-fill-size` for the chosen grain), the web-font
 `<link>` (`fluxstyle.font_link_tag()`, at the `<!-- fluxstyle:font-link -->`
 marker), the paper-wrinkle SVG (`fluxstyle.paper_texture_svg()`, as the still texture's
 data URI at `/* fluxstyle:paper-svg */` in `head.html`, and its filter parameters and ink as
 the moving layer's `DESIGN` at `/* fluxstyle:paper-design */` in `closing.html`, the ink
 checked against `--c-ink`), the three logo SVGs (`fluxstyle.logo_path()` → `assets/images/`), and the
-nine disc icons (`fluxstyle.icon_page()` → `assets/images/icon-*.png`).
+nine disc icons (`fluxstyle.icon_page()` → `assets/images/icon-*.png`, each under the flow
+fill with its grain set for the width `head.html` gives the icon's `<img>` class).
+The flow fill's two settings are `FLOW_GRAIN` (wide, medium or fine) and `FLOW_STRENGTH`
+(1, 2 or 3) at the top of `build.py`, one pair for the CSS and the icons alike; after a
+change, run `python3 build.py --icons`, send its shot lines, then `python3 build.py`
+(a plain build redraws no icon for a new setting).
 `build.py` starts no browser and no process: for each icon PNG to draw it writes the
 page beside the PNG (`icon-*.png.html`, git-ignored, never served) and prints the
 installed `shot` line that draws it. Its stdout ends with the jobs block of
@@ -197,6 +204,14 @@ python3 build.py --check      # Dry run: validate YAML keys match template place
   blue-to-lime `--grad` gradient, the solid teal and green accents, ink, highlight, and the
   Poppins/Source Code Pro stacks all live there; this repo adds only site-layout tokens and
   the `var(--c-*)` references that use them.
+- The flow fill lies between any veil and `var(--grad)` on the hero line (face and
+  sides), the section-heading faces, `.btn--primary`, `.step__num`, `.video-thumb__play`
+  and the disc icons: a box as `background: var(--flow-fill), var(--grad)`, lettering as
+  `var(--flow-image)` in its `background-image` list with `var(--flow-fill-size)` and
+  `var(--flow-repeat)` in the size and repeat lists (the size list is required). The
+  scroll-progress bar, the active nav underline and the dot-nav dots stay the plain
+  `var(--grad)`. `head.html` names no grain: a new flow element uses the aliases.
+- The icon `<img>` URLs carry a cache tag (`?v=...`), changed whenever the icons are redrawn.
 - Section headings (`.h-section`) and the hero tagline are 3D blocks: the text sits in a
   `.face` span with the `background-clip:text` gradient fill under a per-line sheen that is
   neutral at the seam between lines (so a descender crossing it takes no strip of the next

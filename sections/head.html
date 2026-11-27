@@ -614,7 +614,9 @@
          "Converting") takes no strip of the next line's highlight. Its
          stops sit where the glyphs are: cap tops near 19 % of the line,
          baseline near 81 %, the last fifth descenders only. --lh is the
-         class's line-height. */
+         class's line-height. Between the veils and the gradient lies the flow
+         fill (--flow-image at --flow-fill-size, from build.py's fluxstyle
+         flow_css), on the face and on every hero side alike. */
       .h-section > .face,
       .hero__tagline > .face,
       .hero__tagline > .side {
@@ -641,9 +643,10 @@
             color-mix(in srgb, var(--c-ink) calc(var(--face-veil) * 100%), transparent),
             color-mix(in srgb, var(--c-ink) calc(var(--face-veil) * 100%), transparent)
           ),
+          var(--flow-image),
           var(--grad);
-        background-size: auto var(--lh), auto, auto;
-        background-repeat: repeat-y, no-repeat, no-repeat;
+        background-size: auto var(--lh), auto, var(--flow-fill-size), auto;
+        background-repeat: repeat-y, no-repeat, var(--flow-repeat), no-repeat;
       }
       /* Sheen strengths at the glyph positions (cap top, mid, baseline) and
          an ink veil over the whole face; the hero line runs darker. */
@@ -684,7 +687,10 @@
         transform: translate(calc(var(--k) * var(--side-step)), calc(var(--k) * var(--side-step) * 0.8));
         background-image:
           linear-gradient(rgba(var(--side-veil-rgb), var(--a)), rgba(var(--side-veil-rgb), var(--a))),
+          var(--flow-image),
           var(--grad);
+        background-size: auto, var(--flow-fill-size), auto;
+        background-repeat: no-repeat, var(--flow-repeat), no-repeat;
       }
       .prose {
         font-family: var(--font-body);
@@ -833,7 +839,7 @@
           border-color 0.2s ease;
       }
       .btn--primary {
-        background: var(--grad);
+        background: var(--flow-fill), var(--grad);
         /* The gradient spans the button's 1px transparent border too; sized to
            the padding box it would repeat under the border and show its far
            end as a sliver on each side. */
@@ -1251,7 +1257,7 @@
         font-weight: 700;
         font-size: 1.05rem;
         color: #fff;
-        background: var(--grad);
+        background: var(--flow-fill), var(--grad);
         box-shadow: var(--shadow);
       }
       .step__num::before {
@@ -1349,7 +1355,7 @@
         border-radius: 50%;
         display: grid;
         place-items: center;
-        background: var(--grad);
+        background: var(--flow-fill), var(--grad);
         color: #fff;
         font-size: 1.5rem;
         padding-left: 0.2rem; /* optically centre the ▶ glyph */
