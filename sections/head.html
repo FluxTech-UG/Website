@@ -685,10 +685,10 @@
         --side-veil-near: 0.13;
         --side-veil-far: 0.75;
         --side-curve: 0.8;
-        --wave-peak: 0.38em; /* thickness of the block at a crest (em of the line's type: 18px on desktop, 11px on a phone) */
-        --wave-floor: 0.06em; /* thickness at a trough (em), below --wave-peak */
+        --wave-peak: 0.08em; /* thickness of the block at a crest (em of the line's type: about 4px on desktop) */
+        --wave-floor: 0em; /* thickness at a trough (em), below --wave-peak */
         --wave-length: 6em; /* crest to crest along the line (em of the line's type) */
-        --wave-speed: 3em; /* how far the swell moves each second (em); with the length it sets the beat */
+        --wave-speed: 0.5em; /* how far the swell moves each second (em); with the length it sets the beat */
         --wave-mode: travelling; /* travelling: the swell runs along the line; standing: it pulses in place */
         --wave-edge: 2%; /* half the fade at each end of a layer's stretch, a share of the wavelength: smooths the steps between layers */
         --side-step: calc(var(--side-depth) / var(--side-n));
