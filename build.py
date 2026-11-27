@@ -95,13 +95,8 @@ def flow_fill_css():
     aliases, --flow-image and --flow-repeat, so the grain lives here alone. Refuses an
     alias target flow_css does not write: an unresolved var() would void the whole
     background of the lettering, whose colour is transparent, and the headings would vanish."""
-    if FLOW_GRAIN not in fluxstyle.GRAINS:
-        raise ValueError(f"FLOW_GRAIN {FLOW_GRAIN!r}: fluxstyle's grains are {sorted(fluxstyle.GRAINS)}")
-    if FLOW_STRENGTH not in fluxstyle.STRENGTHS:
-        raise ValueError(f"FLOW_STRENGTH {FLOW_STRENGTH!r}: fluxstyle's strengths are {fluxstyle.STRENGTHS}")
     css = fluxstyle.flow_css(strength=FLOW_STRENGTH)
-    suffix = "" if FLOW_GRAIN == "wide" else f"-{FLOW_GRAIN}"
-    box, size = f"--flow{suffix}", f"--flow-size{suffix}"
+    box, size = fluxstyle.grain_properties(FLOW_GRAIN)
     for prop in (box, size, "--flow-image", "--flow-repeat"):
         if f"\n  {prop}:" not in css:
             raise ValueError(f"fluxstyle.flow_css() writes no {prop}; the site's flow aliases need it")
@@ -203,8 +198,10 @@ ICONS = {
     "icon-regulation-mandates": "mandates",
 }
 ICON_PX = 400
-# CSS px per rem: head.html sets `html { font-size: 100% }`, the browser's default 16 px.
+# CSS px per rem while head.html's root rule reads ROOT_RULE (the browser's default 16 px);
+# icon_shown_px refuses a template whose root font size is anything else.
 ROOT_PX = 16
+ROOT_RULE = re.compile(r"\n\s*html\s*\{\s*font-size:\s*100%;")
 
 
 def icon_shown_px(template):
@@ -212,6 +209,9 @@ def icon_shown_px(template):
     class of the icon's <img> in sections/ and that class's first (desktop) `width: Nrem`
     in head.html. Refuses an icon placed under no class or under two, and a class
     whose width is not in rem."""
+    if not ROOT_RULE.search(template):
+        raise ValueError("head.html: the `html { font-size: 100%; ...` rule is gone or changed, so "
+                         "ROOT_PX (CSS px per rem) no longer holds; set it for the new root size")
     shown = {}
     for filename in ICONS:
         classes = set(re.findall(rf'<img class="([\w-]+)" src="assets/images/{re.escape(filename)}\.png',
