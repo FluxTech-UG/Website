@@ -22,6 +22,12 @@ Usage:
 
 Every input and output path is taken from the folder this script sits in (ROOT), so a run
 from any working folder writes the same files.
+
+The same steps are a library for the website editor (editor/engine.py), which renders
+every page it shows through them: load_content, load_template + inject_brand, validate,
+render (with fields=True the editor's field markers), field_registry, owed_icons and
+build_site. They print nothing and refuse with BuildError; the command line below prints
+and exits.
 """
 
 import argparse
@@ -94,6 +100,33 @@ LOGO_VARIANTS = {
     "icon": "logo-fluxtech-icon.svg",
     "wordmark": "logo-fluxtech-wordmark.svg",
 }
+
+
+
+class BuildError(Exception):
+    """A build refused; the message says why, in the lines the command line prints."""
+
+
+class ForbiddenPhrase(BuildError):
+    """Copy holding a FORBIDDEN_PHRASES entry; `hits` is [(key, phrase)]."""
+
+    def __init__(self, hits):
+        self.hits = hits
+        super().__init__("\n".join(
+            [f"ERROR: {key}: contains \"{phrase}\", which is false until the patent is filed."
+             for key, phrase in hits]
+            + ["Build blocked: remove the phrase or retire it from FORBIDDEN_PHRASES in build.py."]))
+
+
+# A content slot in sections/: {{key}}. Each one sits in element text or in an attribute
+# value (a section title's data-text, which draws its 3D sides).
+PLACEHOLDER = re.compile(r'\{\{([^}]+)\}\}')
+ATTRIBUTE_OPEN = re.compile(r'([\w:-]+)\s*=\s*"[^"]*$')
+
+# The editor's field marker (render with fields=True): each text slot wrapped in
+# <ed-field data-key="key">, which the editor's frame lays out as display: contents.
+FIELD_TAG = "ed-field"
+FIELD_KEY_ATTR = "data-key"
 
 # Markers in sections/head.html that build.py fills from fluxstyle before the
 # content pass (so they are never seen as content placeholders).
@@ -191,10 +224,10 @@ def paper_design_js(svg):
 
 
 def sync_logo_assets():
-    """Copy the canonical logo SVGs from fluxstyle into assets/images/."""
+    """Copy the canonical logo SVGs from fluxstyle into assets/images/; answers how many."""
     for variant, filename in LOGO_VARIANTS.items():
         shutil.copyfile(fluxstyle.logo_path(variant), os.path.join(IMAGES_DIR, filename))
-    print(f"Synced {len(LOGO_VARIANTS)} logo SVGs from fluxstyle.")
+    return len(LOGO_VARIANTS)
 
 
 # The disc icons are drawn from fluxstyle (fluxstyle.icon_page: a white glyph on
@@ -260,6 +293,11 @@ def icon_to_draw(dest):
     return os.path.isfile(page) and os.path.getmtime(page) > os.path.getmtime(dest)
 
 
+def owed_icons():
+    """The site file names of the icons whose PNG is owed (icon_to_draw), writing nothing."""
+    return [f for f in ICONS if icon_to_draw(os.path.join(IMAGES_DIR, f"{f}.png"))]
+
+
 def icon_jobs(template, force=False):
     """The fluxstyle.ShotJob of every disc icon to draw into assets/images/: with
     ``force`` (`--icons`, after a fluxstyle change) all nine, else each icon whose
@@ -268,14 +306,10 @@ def icon_jobs(template, force=False):
     nothing; fluxstyle refuses a path holding a shell character with ValueError
     before the page is written."""
     shown = icon_shown_px(template)
-    jobs = []
-    for filename, glyph in ICONS.items():
-        dest = os.path.join(IMAGES_DIR, f"{filename}.png")
-        if force or icon_to_draw(dest):
-            jobs.append(fluxstyle.icon_page(glyph, dest, size=ICON_PX, flow=shown[filename],
-                                            grain=FLOW_GRAIN, strength=FLOW_STRENGTH))
-    print(f"Icons: {len(jobs)} to draw with shot, {len(ICONS) - len(jobs)} kept.")
-    return jobs
+    owed = set(ICONS) if force else set(owed_icons())
+    return [fluxstyle.icon_page(glyph, os.path.join(IMAGES_DIR, f"{filename}.png"), size=ICON_PX,
+                                flow=shown[filename], grain=FLOW_GRAIN, strength=FLOW_STRENGTH)
+            for filename, glyph in ICONS.items() if filename in owed]
 
 
 def load_content(path=os.path.join(ROOT, "content.yaml")):
@@ -352,7 +386,91 @@ def forbidden_phrase_hits(content):
 
 def find_template_placeholders(template):
     """Return all {{key}} placeholders found in template."""
-    return set(re.findall(r'\{\{([^}]+)\}\}', template))
+    return set(PLACEHOLDER.findall(template))
+
+
+def slot_context(text, pos):
+    """Where the {{key}} at ``pos`` of ``text`` sits: "text" (element content), or the name
+    of the attribute whose double-quoted value holds it. Refuses a slot inside a tag but
+    outside an attribute value."""
+    if text.rfind("<", 0, pos) <= text.rfind(">", 0, pos):
+        return "text"
+    m = ATTRIBUTE_OPEN.search(text, text.rfind("<", 0, pos), pos)
+    if not m:
+        raise BuildError(f"a {{{{key}}}} slot sits inside a tag but in no attribute value: "
+                         f"{text[max(0, pos - 60):pos + 20]!r}")
+    return m.group(1)
+
+
+def field_registry():
+    """The site's editable fields, {key: {"key", "kind", "where"}} in page order: each key's
+    kind (`text`, the one kind the editor has so far) and where its slots sit in sections/
+    ([{"section", "context"}], context "text" or the attribute's name). The editor shows one
+    box per field, so a key with no text slot, or with more than one, is refused."""
+    fields = {}
+    for name in SECTION_ORDER:
+        with open(os.path.join(SECTIONS_DIR, f"{name}.html"), "r") as f:
+            part = f.read()
+        for m in PLACEHOLDER.finditer(part):
+            entry = fields.setdefault(m.group(1), {"key": m.group(1), "kind": "text", "where": []})
+            entry["where"].append({"section": name, "context": slot_context(part, m.start())})
+    for key, entry in fields.items():
+        texts = [w for w in entry["where"] if w["context"] == "text"]
+        if len(texts) != 1:
+            raise BuildError(f"{key} has {len(texts)} text slots in sections/; the editor needs exactly one")
+    return fields
+
+
+def validate(content, template):
+    """Check content against the template: refuses (BuildError) a placeholder with no
+    content key, which would show as literal {{key}} text, and (ForbiddenPhrase) any
+    FORBIDDEN_PHRASES hit; answers the content keys no placeholder uses, a warning."""
+    placeholders = find_template_placeholders(template)
+    orphaned = placeholders - set(content)
+    if orphaned:
+        raise BuildError(f"ERROR: Template placeholders with no matching YAML key: {sorted(orphaned)}\n"
+                         "Build blocked: these would appear as literal {{key}} text on the site.")
+    hits = forbidden_phrase_hits(content)
+    if hits:
+        raise ForbiddenPhrase(hits)
+    return sorted(set(content) - placeholders)
+
+
+def render(content, template, fields=False):
+    """The site's HTML: each {{key}} in the brand-injected template replaced by its
+    processed value. With ``fields`` (the editor's edit view) each slot in element text is
+    wrapped in the field marker <ed-field data-key="key">; a slot in an attribute takes the
+    value alone either way, so a section title's data-text copy follows its text."""
+    def fill(m):
+        key = m.group(1)
+        if key not in content:
+            raise BuildError(f"{{{{{key}}}}} has no content key; validate refuses it first")
+        html = process_value(content[key])
+        if fields and slot_context(template, m.start()) == "text":
+            return f'<{FIELD_TAG} {FIELD_KEY_ATTR}="{key}">{html}</{FIELD_TAG}>'
+        return html
+    return PLACEHOLDER.sub(fill, template)
+
+
+def write_text(path, text):
+    """Write a file whole: a reader sees the old text or the new, never half of it."""
+    part = path + ".part"
+    with open(part, "w") as f:
+        f.write(text)
+    os.replace(part, path)
+
+
+def build_site(content, template, icons=False):
+    """The build's writing steps, in order: the logo SVGs from fluxstyle, the page of
+    each icon owed (icon_jobs, ``icons`` for all nine), then index.html. Answers (jobs,
+    html): while an icon is owed it stops before index.html, with html None."""
+    sync_logo_assets()
+    jobs = icon_jobs(template, force=icons)
+    if jobs:
+        return jobs, None
+    html = render(content, template)
+    write_text(INDEX_HTML, html)
+    return [], html
 
 
 def without_web_fonts(html):
@@ -366,64 +484,33 @@ def without_web_fonts(html):
 
 
 def build(check_only=False, icons=False, shot_copy=False):
+    """The command line: the library's steps with their report, exit 1 on a refusal."""
     content = load_content()
     template = inject_brand(load_template())
-
-    placeholders = find_template_placeholders(template)
-    yaml_keys = set(content.keys())
-
-    # Validate
-    missing_in_template = yaml_keys - placeholders
-    orphaned_in_template = placeholders - yaml_keys
-
-    errors = False
-
-    if missing_in_template:
-        print(f"WARNING: YAML keys with no matching placeholder in template: {sorted(missing_in_template)}")
-        errors = True
-
-    if orphaned_in_template:
-        print(f"ERROR: Template placeholders with no matching YAML key: {sorted(orphaned_in_template)}")
-        print("Build blocked: these would appear as literal {{key}} text on the site.")
+    try:
+        unused = validate(content, template)
+    except BuildError as e:
+        print(e)
         sys.exit(1)
-
-    forbidden = forbidden_phrase_hits(content)
-    if forbidden:
-        for key, phrase in forbidden:
-            print(f"ERROR: {key}: contains \"{phrase}\", which is false until the patent is filed.")
-        print("Build blocked: remove the phrase or retire it from FORBIDDEN_PHRASES in build.py.")
-        sys.exit(1)
-
-    if not missing_in_template:
-        print(f"OK: {len(yaml_keys)} YAML keys match {len(placeholders)} template placeholders; "
-              f"no forbidden phrase in the copy.")
-
+    if unused:
+        print(f"WARNING: YAML keys with no matching placeholder in template: {unused}")
+    else:
+        print(f"OK: {len(content)} YAML keys match {len(find_template_placeholders(template))} "
+              f"template placeholders; no forbidden phrase in the copy.")
     if check_only:
         sys.exit(0)
 
-    sync_logo_assets()
-    jobs = icon_jobs(template, force=icons)
+    jobs, output = build_site(content, template, icons=icons)
+    print(f"Synced {len(LOGO_VARIANTS)} logo SVGs from fluxstyle.")
+    print(f"Icons: {len(jobs)} to draw with shot, {len(ICONS) - len(jobs)} kept.")
     if jobs:
         print(f"Stopped before index.html: {len(jobs)} icon PNGs are to be drawn. Send each "
               "shot line below as its own command, then rerun `python3 build.py`.")
         fluxstyle.print_jobs(jobs)
         return
-
-    # Build
-    output = template
-    for key, value in content.items():
-        processed = process_value(value)
-        placeholder = '{{' + key + '}}'
-        if placeholder in output:
-            output = output.replace(placeholder, processed)
-
-    with open(INDEX_HTML, "w") as f:
-        f.write(output)
-
     print("Built index.html successfully.")
     if shot_copy:
-        with open(SHOT_COPY, "w") as f:
-            f.write(without_web_fonts(output))
+        write_text(SHOT_COPY, without_web_fonts(output))
         print(f"Wrote the screenshot copy (no web fonts): {SHOT_COPY}")
     print(NO_JOBS_LINE)
 
