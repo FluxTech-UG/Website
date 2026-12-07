@@ -19,7 +19,7 @@
     .ed-host .side { visibility: hidden; }`;
 
   let app = null;
-  let brand = null;                // {css, grad: {angle, stops}} from the engine (brand.tokens)
+  let brand = null;                // {css} from the engine (brand.tokens)
   let editMode = true;
   let fields = new Map();          // key -> {key, kind, where, value}
   let shownSha = null;
@@ -339,33 +339,46 @@
     return { fields: [...found], scroll: Math.round(win().scrollY), mode: editMode ? "edit" : "view" };
   }
 
-  // The Dock icon: a white plate with three gradient lines and the ink pen. The kit draws it
-  // at boot, before the engine is reached, as the plate alone; useBrand draws it whole once
-  // the brand tokens have come.
+  // The Dock icon: a website editor in general, no site's brand (the app edits any site built
+  // this way): a browser window on a deep blue tile, lines of text with one outlined as being
+  // edited, and a pencil. Drawn whole at boot, so the icon John clicks is never a blank tile.
   function drawIcon(ctx, s) {
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath(); ctx.roundRect(s * 0.06, s * 0.06, s * 0.88, s * 0.88, s * 0.2); ctx.fill();
-    if (!brand) return;
-    const g = ctx.createLinearGradient(0, s, s, 0);
-    for (const [at, hex] of brand.grad.stops) g.addColorStop(at, hex);
-    ctx.fillStyle = g;
-    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.roundRect(s * 0.2, s * (0.24 + i * 0.18), s * (i === 2 ? 0.4 : 0.6), s * 0.09, s * 0.045); ctx.fill(); }
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--c-ink").trim();
-    ctx.beginPath(); ctx.moveTo(s * 0.62, s * 0.78); ctx.lineTo(s * 0.8, s * 0.6); ctx.lineTo(s * 0.86, s * 0.66); ctx.lineTo(s * 0.68, s * 0.84); ctx.lineTo(s * 0.6, s * 0.86); ctx.closePath(); ctx.fill();
+    const u = (v) => v * s / 100;
+    const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(u(x), u(y), u(w), u(h), u(r)); };
+    const tile = ctx.createLinearGradient(0, 0, 0, s);
+    tile.addColorStop(0, "#2b5fd9"); tile.addColorStop(1, "#173a8c");
+    ctx.fillStyle = tile; rr(6, 6, 88, 88, 20); ctx.fill();
+    ctx.fillStyle = "#ffffff"; rr(16, 20, 68, 58, 7); ctx.fill();              // the window
+    ctx.fillStyle = "#e3e8f0"; rr(16, 20, 68, 12, 7); ctx.fill();
+    ctx.fillRect(u(16), u(27), u(68), u(5));                                    // its title bar
+    [["#ff5f57", 23], ["#febc2e", 29], ["#28c840", 35]].forEach(([c, x]) => {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(u(x), u(26), u(2.2), 0, 2 * Math.PI); ctx.fill();
+    });
+    ctx.fillStyle = "#c3cbd8";                                                   // lines of text
+    rr(23, 38, 46, 4.5, 2.25); ctx.fill();
+    rr(23, 61, 38, 4.5, 2.25); ctx.fill();
+    rr(23, 69, 28, 4.5, 2.25); ctx.fill();
+    ctx.fillStyle = "#2b5fd9"; rr(23, 49.5, 42, 4.5, 2.25); ctx.fill();          // the line being edited
+    ctx.strokeStyle = "#2b5fd9"; ctx.lineWidth = u(1.6); rr(19.5, 45.5, 52, 12.5, 3); ctx.stroke();
+    ctx.save();                                                                  // the pencil
+    ctx.translate(u(73), u(62)); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#173a8c"; rr(-6.5, -25.5, 13, 37, 3); ctx.fill();          // its outline against the window
+    ctx.fillStyle = "#ffb020"; ctx.fillRect(u(-4.5), u(-17), u(9), u(24));
+    ctx.fillStyle = "#ff7a9a"; rr(-4.5, -23.5, 9, 6.5, 2); ctx.fill();          // eraser
+    ctx.fillStyle = "#f3d9b1"; ctx.beginPath();                                  // sharpened wood
+    ctx.moveTo(u(-4.5), u(7)); ctx.lineTo(u(4.5), u(7)); ctx.lineTo(0, u(15)); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#26303d"; ctx.beginPath();                                  // lead
+    ctx.moveTo(u(-1.7), u(12)); ctx.lineTo(u(1.7), u(12)); ctx.lineTo(0, u(15)); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
 
-  // fluxstyle's brand tokens for this page (the site's frame carries its own), then the
-  // whole Dock icon.
-  async function useBrand(desktop) {
+  // fluxstyle's brand tokens for this page's chrome (the site's frame carries its own).
+  async function useBrand() {
     brand = await app.call("brand.tokens", {});
     const style = document.createElement("style");
     style.id = "brand-tokens";
     style.textContent = brand.css;
     document.head.prepend(style);
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = 256;
-    drawIcon(cv.getContext("2d"), 256);
-    if (desktop && desktop.app && desktop.app.dock) await desktop.app.dock.setIcon(cv.toDataURL("image/png"));
   }
 
   KitApp.boot({
@@ -387,7 +400,7 @@
     start: async (desktop, a) => {
       app = a;
       a.useEngine(await KitEngine.connect({ desktop, engine: KIT_BUILD.engines.main }));
-      await useBrand(desktop);
+      await useBrand();
       a.on("content.changed", (d) => refresh(d.sha).catch((e) => app.status(e.message, true)));
       await showSite(false);
       await showChanges();

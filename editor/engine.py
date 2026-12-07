@@ -304,8 +304,7 @@ def changes_list(args, ctx):
 
 
 def brand_tokens(args, ctx):
-    angle, stops = fluxstyle.gradient_stops()
-    return {"css": fluxstyle.brand_css(), "grad": {"angle": angle, "stops": [list(s) for s in stops]}}
+    return {"css": fluxstyle.brand_css()}
 
 
 TABLE = {
@@ -320,8 +319,8 @@ TABLE = {
     "changes.list": {"run": changes_list, "summary": "Every key whose rendered text differs from the "
                      "published content.yaml (at the upstream), with the title of its section",
                      "args": {}, "mutates": False},
-    "brand.tokens": {"run": brand_tokens, "summary": "fluxstyle's brand :root tokens (CSS) and the --grad "
-                     "stops, for the editor's own page", "args": {}, "mutates": False},
+    "brand.tokens": {"run": brand_tokens, "summary": "fluxstyle's brand :root tokens (CSS), for the "
+                     "editor's own page", "args": {}, "mutates": False},
     **ticket_commands(store=os.path.join(HERE, ".tickets.json"), app="website-editor", project=REPO),
 }
 
