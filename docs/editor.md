@@ -40,6 +40,6 @@ the key in the section's `data-text` slot; Header and Footer from the engine's
   (`brand.tokens`) and the frame has them in the site's own `:root`. The Dock icon
   (`drawIcon` in `main.js`) is a website editor in general, with no site's brand: a browser
   window with one line of text outlined and a pencil, drawn whole at boot. Try it in a browser on the engine's HTTP door:
-  `editor/engine.py --http 0 --port-file F --page editor/dist`.
-- **Commands for agents**: `editor/engine.py call fields.list`, `call changes.list`,
+  `python3 editor/engine.py --http 0 --port-file F --page editor/dist`.
+- **Commands for agents**, each after `python3 editor/engine.py`: `call fields.list`, `call changes.list`,
   `call field.save key=K value=...`, `call field.revert key=K`.

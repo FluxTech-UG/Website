@@ -19,7 +19,7 @@ Single-page marketing site for FluxTech, hosted on GitHub Pages: a hand-authored
 - John changes the copy in the website editor, which writes `content.yaml` and a rebuilt
   `index.html` in the main checkout. A Claude session publishes on request: it reads the
   editor's changes (`git diff content.yaml`, or the app's changes list:
-  `editor/engine.py call changes.list`), commits
+  `python3 editor/engine.py call changes.list`), commits
   `content.yaml` and `index.html` and pushes; GitHub Pages serves the updated `index.html`. A
   Claude session may also edit `content.yaml` directly and run `python3 build.py`.
 - The brand comes from `fluxstyle` at build time: tokens, flow fill, web fonts, paper
