@@ -1,6 +1,7 @@
 {
   "name": "FluxTech Website Editor",
   "page": "index.html",
+  "artifact": "https://claude.ai/artifact/YZUnrsY4tLawnTA8zskbZG",
   "capabilities": {},
   "permissions": ["full-access"],
   "feedback": { "app": "website-editor", "project": "..", "tab": "editor" },
