@@ -1,38 +1,308 @@
-// The website editor's page: the built site in a srcdoc frame, given by the engine's site.frame.
+// The website editor's page. The site sits in a srcdoc frame, rendered by the engine through
+// build.py (site.frame); in edit mode each text field is an <ed-field data-key> in it. The
+// controls (Edit, Save, Cancel, the changes drawer) live in this outer page, over the frame,
+// so feedback mode sees them; the typing happens in a textarea put in the field's own place.
 (() => {
   const $ = (id) => document.getElementById(id);
   const frame = $("site");
+  const SECTION_NAMES = {
+    head: "Header", home: "Home", problem: "The Problem", solution: "The Solution", prototype: "Working Prototype",
+    businessmodel: "The Business Model", physicsengineering: "The Physics and Engineering", market: "The Market",
+    team: "The Team", status: "Where We Stand", closing: "Footer",
+  };
+  // The frame's own look for a field being edited: the textarea takes the box's typography.
+  const FRAME_CSS = `
+    ed-field.ed-editing { display: block; }
+    .ed-input { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 2px 4px; border: 0;
+      font: inherit; letter-spacing: inherit; line-height: inherit; text-transform: inherit; text-align: inherit;
+      color: inherit; -webkit-text-fill-color: currentColor; background: rgba(255, 255, 255, 0.55);
+      outline: 2px solid #007fad; outline-offset: 3px; border-radius: 4px; resize: none; overflow: hidden;
+      white-space: pre-wrap; caret-color: #1a1d21; }
+    .ed-input.ed-plain { color: #1a1d21; background: rgba(255, 255, 255, 0.94); }
+    .ed-host::before { visibility: hidden; }
+    .ed-host .side { visibility: hidden; }`;
+
   let app = null;
+  let editMode = true;
+  let fields = new Map();          // key -> {key, kind, where, value}
+  let shownSha = null;
+  let rendering = null;            // the showSite a refresh started, while it runs
+  let hovered = null;              // the <ed-field> under the pointer
+  let editing = null;              // {key, field, input, html, host}
+  let saving = false;
 
-  function say(text) { $("frame-state").textContent = text; }
+  const say = (text) => { $("frame-state").textContent = text; };
+  const doc = () => frame.contentDocument;
+  const win = () => frame.contentWindow;
 
-  // What must hold once the frame has loaded, said plainly when it does not: the site's own
-  // first script ran (it sets .js on <html>), both brand faces are loaded, every image drew.
+  // ---- showing the site
+
   async function checkFrame(engineFaults) {
-    const doc = frame.contentDocument;
+    const d = doc();
     const faults = [...engineFaults];
-    if (!doc.documentElement.classList.contains("js")) faults.push("the site's scripts did not run");
-    await doc.fonts.ready;
+    if (!d.documentElement.classList.contains("js")) faults.push("the site's scripts did not run");
+    await d.fonts.ready;
     for (const face of ["600 16px Poppins", "400 16px 'Source Code Pro'"]) {
-      if (!doc.fonts.check(face)) faults.push("the font " + face.split(" ").slice(2).join(" ") + " is not loaded");
+      if (!d.fonts.check(face)) faults.push("the font " + face.split(" ").slice(2).join(" ") + " is not loaded");
     }
-    const broken = [...doc.images].filter((i) => i.complete && i.naturalWidth === 0).length;
+    const broken = [...d.images].filter((i) => i.complete && i.naturalWidth === 0).length;
     if (broken) faults.push(broken + " images did not load");
-    if (faults.length) { app.status("The site does not show as on the web: " + faults.join("; ") + ".", true); say("shown with faults"); }
-    else say("showing the built site");
+    if (faults.length) app.status("The site does not show as on the web: " + faults.join("; ") + ".", true);
+    return faults.length === 0;
   }
 
-  async function showSite() {
+  async function showSite(keepScroll) {
+    const y = keepScroll && win() ? win().scrollY : 0;
+    endHover();
     say("loading the site");
-    const r = await app.call("site.frame", {});
+    const r = await app.call("site.frame", { edit: editMode });
     const html = new TextDecoder().decode(await app.bytes(r.frame));
     await new Promise((done) => { frame.onload = done; frame.srcdoc = html; });
-    await checkFrame(r.faults);
+    shownSha = r.sha;
+    wireFrame();
+    const ok = await checkFrame(r.faults);
+    if (y) win().scrollTo({ top: y, behavior: "instant" });
+    const list = await app.call("fields.list", {});
+    fields = new Map(list.fields.map((f) => [f.key, f]));
+    say((editMode ? "Editing: hover a box of text and press Edit" : "Viewing the site") + (ok ? "" : " (shown with faults)"));
+  }
+
+  // A change made anywhere (this page, an agent, Revert) arrives as content.changed.
+  // The save's reply and its event both land here; one render serves both.
+  async function refresh(sha) {
+    await showChanges();
+    if (rendering) await rendering;
+    if (editing || sha === shownSha) return;
+    rendering = showSite(true).finally(() => { rendering = null; });
+    await rendering;
+  }
+
+  function wireFrame() {
+    const d = doc(), w = win();
+    const style = d.createElement("style");
+    style.textContent = FRAME_CSS;
+    d.head.appendChild(style);
+    if (app.feedback) app.feedback.attachKeys(w);     // f reaches feedback mode while the frame has focus
+    // The site's anchor handler records the section with history.pushState, which a srcdoc
+    // document refuses (SecurityError: its URL is about:srcdoc), after the scroll it asked
+    // for. The frame keeps no address, so that one refusal is let go; any other error is thrown.
+    const push = w.history.pushState;
+    w.history.pushState = function (...a) {
+      try { return push.apply(this, a); } catch (e) { if (e.name !== "SecurityError") throw e; }
+    };
+    // Edit mode wins over the site's own clicks (anchor scroll, the video lightbox): taken at
+    // the frame window's capture phase, before any listener of the site's.
+    for (const type of ["click", "auxclick", "submit"]) {
+      w.addEventListener(type, (e) => {
+        if (!editMode || (editing && editing.input.contains(e.target))) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+    }
+    d.addEventListener("mousemove", (e) => {
+      if (!editMode || editing) return;
+      const f = e.target.closest && e.target.closest("ed-field");
+      if (f !== hovered) { hovered = f; place(); }
+    }, { passive: true });
+    w.addEventListener("scroll", place, { passive: true });
+    w.addEventListener("resize", place);
+    d.addEventListener("keydown", (e) => {
+      if (!editing) return;
+      if (e.key === "Escape") { e.preventDefault(); cancelEdit(); }
+      else if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); saveEdit(); }
+    }, true);
+  }
+
+  // ---- the hover box, the Edit button and the edit bar, in this page's coordinates
+
+  function boxOf(el) {
+    const r = doc().createRange();
+    r.selectNodeContents(el);
+    const b = r.getBoundingClientRect();
+    return b.width || b.height ? b : el.parentElement.getBoundingClientRect();
+  }
+
+  function place() {
+    const box = $("hover-box"), chip = $("field-edit"), bar = $("edit-bar");
+    const W = frame.clientWidth, H = frame.clientHeight;
+    if (editing) {
+      box.hidden = true; chip.hidden = true;
+      const b = editing.input.getBoundingClientRect();
+      bar.hidden = false;
+      const top = Math.min(Math.max(b.bottom + 10, 8), H - bar.offsetHeight - 8);
+      bar.style.top = top + "px";
+      bar.style.left = Math.min(Math.max(b.left, 8), W - bar.offsetWidth - 8) + "px";
+      return;
+    }
+    bar.hidden = true;
+    if (!hovered || !hovered.isConnected) { box.hidden = true; chip.hidden = true; return; }
+    const b = boxOf(hovered);
+    Object.assign(box.style, { left: b.left - 6 + "px", top: b.top - 6 + "px", width: b.width + 12 + "px", height: b.height + 12 + "px" });
+    box.hidden = false;
+    chip.hidden = false;
+    chip.dataset.key = hovered.dataset.key;
+    chip.style.left = Math.min(Math.max(b.right - chip.offsetWidth + 6, 4), W - chip.offsetWidth - 4) + "px";
+    chip.style.top = Math.min(Math.max(b.top - 8 - chip.offsetHeight, 4), H - chip.offsetHeight - 4) + "px";
+  }
+
+  function endHover() { hovered = null; place(); }
+
+  // ---- editing a field in place
+
+  function startEdit(key) {
+    if (editing) return;
+    const f = fields.get(key);
+    const field = doc().querySelector(`ed-field[data-key="${CSS.escape(key)}"]`);
+    if (!f || !field) { app.status(`The box ${key} is not on the page any more; show the site again (Cmd-R).`, true); return; }
+    const d = doc();
+    const input = d.createElement("textarea");
+    input.className = "ed-input";
+    input.value = f.value;
+    input.spellcheck = true;
+    input.setAttribute("aria-label", "Text of " + key);
+    const host = field.closest("[data-text]");
+    editing = { key, field, input, html: field.innerHTML, host };
+    field.replaceChildren(input);
+    field.classList.add("ed-editing");
+    if (host) host.classList.add("ed-host");
+    const cs = getComputedStyle(input);
+    if (/rgba\(.*,\s*0\)$|transparent/.test(cs.color) || /,\s*0\)$/.test(cs.webkitTextFillColor || "")) input.classList.add("ed-plain");
+    const grow = () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; place(); };
+    input.addEventListener("input", () => { $("edit-note").textContent = ""; grow(); });
+    grow();
+    input.focus();
+    $("edit-note").textContent = "";
+    say("Editing " + key + ": Save keeps it, Cancel or Escape puts it back");
+  }
+
+  function cancelEdit() {
+    if (!editing) return;
+    const { field, html, host } = editing;
+    field.innerHTML = html;
+    field.classList.remove("ed-editing");
+    if (host) host.classList.remove("ed-host");
+    editing = null;
+    $("edit-note").textContent = "";
+    place();
+    say("Editing: hover a box of text and press Edit");
+  }
+
+  async function saveEdit() {
+    if (!editing || saving) return;
+    saving = true;
+    const { key, input } = editing;
+    try {
+      const r = await app.call("field.save", { key, value: input.value });
+      if (!r.changed) { cancelEdit(); app.status("No change to " + key + ": nothing was saved."); return; }
+      editing = null;
+      app.status("Saved " + key + " to content.yaml and rebuilt index.html.");
+      await refresh(r.sha);
+    } catch (e) {
+      if (KitEngine.isQuiet(e)) return;
+      $("edit-note").textContent = e.message;
+      app.status(e.message, true);
+      place();
+    } finally {
+      saving = false;
+    }
+  }
+
+  // ---- the changes drawer: every key that differs from the published content.yaml
+
+  async function showChanges() {
+    const r = await app.call("changes.list", {});
+    const n = r.items.length;
+    $("changes-count").textContent = String(n);
+    $("changes-count").classList.toggle("has", n > 0);
+    $("changes-empty").hidden = n > 0;
+    $("changes-list").replaceChildren(...r.items.map((it) => {
+      const li = document.createElement("li");
+      li.className = "change";
+      li.dataset.key = it.key;
+      const head = document.createElement("div");
+      head.className = "change__head";
+      const where = document.createElement("span");
+      where.className = "change__where";
+      where.textContent = (SECTION_NAMES[it.section] || it.section || "Not on the page") + " (" + it.key + ")";
+      const show = button("Show", "change-show", () => showField(it.key));
+      const revert = button("Revert", "change-revert", () => revertField(it.key));
+      revert.disabled = it.published === null;
+      if (revert.disabled) revert.title = "This text is new since the published site; Claude can remove it.";
+      head.append(where, show, revert);
+      li.append(head, textBlock("On the web", it.published, "change__text change__text--old"), textBlock("Now", it.current, "change__text"));
+      return li;
+    }));
+  }
+
+  function button(text, ctl, run) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn"; b.dataset.ctl = ctl; b.textContent = text;
+    b.addEventListener("click", run);
+    return b;
+  }
+
+  function textBlock(label, text, cls) {
+    const p = document.createElement("p");
+    p.className = cls;
+    const l = document.createElement("span");
+    l.className = "change__label";
+    l.textContent = label;
+    const t = document.createElement("span");
+    t.className = "change__body";
+    t.textContent = text === null ? "(none)" : text;
+    p.append(l, t);
+    return p;
+  }
+
+  function showField(key) {
+    const el = doc().querySelector(`ed-field[data-key="${CSS.escape(key)}"]`) || doc().getElementById(key);
+    if (!el) { app.status(key + " is not on the page.", true); return; }
+    const top = (el.getBoundingClientRect().top || el.parentElement.getBoundingClientRect().top) + win().scrollY - frame.clientHeight / 3;
+    win().scrollTo({ top: Math.max(0, top), behavior: "instant" });
+  }
+
+  async function revertField(key) {
+    if (editing) { app.status("Finish or cancel the text you are editing first.", true); return; }
+    try {
+      const r = await app.call("field.revert", { key });
+      app.status(r.changed ? "Put " + key + " back to the text on the web." : "No change to " + key + ".");
+      await refresh(r.sha);
+    } catch (e) {
+      if (!KitEngine.isQuiet(e)) app.status(e.message, true);
+    }
+  }
+
+  function toggleChanges(open) {
+    const d = $("changes");
+    d.hidden = open === undefined ? !d.hidden : !open;
+    $("changes-open").setAttribute("aria-expanded", String(!d.hidden));
+    if (!d.hidden) showChanges().catch((e) => app.status(e.message, true));
+  }
+
+  async function toggleMode() {
+    if (editing) { app.status("Finish or cancel the text you are editing first.", true); return; }
+    editMode = !editMode;
+    $("mode").textContent = editMode ? "Editing text" : "Viewing";
+    $("mode").setAttribute("aria-pressed", String(editMode));
+    app.refreshMenu();
+    await showSite(true);
+  }
+
+  // A loop drawn over the site in feedback mode names the fields (or ids) under it.
+  function underLoop(pts) {
+    const fr = frame.getBoundingClientRect(), found = new Set();
+    for (const [x, y] of pts) {
+      const el = doc().elementFromPoint(x - fr.left, y - fr.top);
+      const named = el && (el.closest("ed-field") || el.closest("[id]"));
+      if (named) found.add(named.dataset.key || named.id);
+      if (found.size >= 8) break;
+    }
+    return { fields: [...found], scroll: Math.round(win().scrollY), mode: editMode ? "edit" : "view" };
   }
 
   function drawIcon(ctx, s) {
-    const g = ctx.createLinearGradient(0, 0, s, s);
-    g.addColorStop(0, "#1f6fd1"); g.addColorStop(1, "#9ad13b");
+    const g = ctx.createLinearGradient(0, s, s, 0);
+    g.addColorStop(0.18, "#0a6fe6"); g.addColorStop(1, "#b5f200");
     ctx.fillStyle = "#ffffff";
     ctx.beginPath(); ctx.roundRect(s * 0.06, s * 0.06, s * 0.88, s * 0.88, s * 0.2); ctx.fill();
     ctx.fillStyle = g;
@@ -46,13 +316,32 @@
     window: { width: 1280, height: 860, minWidth: 720, minHeight: 520, backgroundColor: "var(--bg)", titleBarStyle: "hiddenInset" },
     drawIcon,
     commands: [
-      { id: "site.reload", title: "Show the Site Again", key: "CmdOrCtrl+R", menu: "View", run: () => showSite() },
+      { id: "site.reload", title: "Show the Site Again", key: "CmdOrCtrl+R", menu: "View", run: () => showSite(true) },
+      { id: "edit.toggle", title: () => (editMode ? "Stop Editing Text" : "Edit Text"), key: "CmdOrCtrl+E", menu: "Site", run: () => toggleMode() },
+      { id: "field.save", title: "Save Text", key: "CmdOrCtrl+S", menu: "Site", run: () => saveEdit() },
+      { id: "field.cancel", title: "Cancel Editing", menu: "Site", run: () => cancelEdit() },
+      { id: "changes.toggle", title: "Changes Not Yet on the Web", key: "CmdOrCtrl+Shift+L", menu: "Site", run: () => toggleChanges() },
     ],
+    feedback: {
+      dataAttrs: ["data-key"],
+      surfaces: [{ el: frame, label: "site", toWhere: (pts) => underLoop(pts) }],
+    },
     needsDesktop: true,
     start: async (desktop, a) => {
       app = a;
       a.useEngine(await KitEngine.connect({ desktop, engine: KIT_BUILD.engines.main }));
-      await showSite();
+      a.on("content.changed", (d) => refresh(d.sha).catch((e) => app.status(e.message, true)));
+      await showSite(false);
+      await showChanges();
     },
-  }).then((a) => { if (a) app = a; }, (e) => { document.body.textContent = "The app could not boot: " + e.message; });
+  }).then((a) => {
+    if (!a) return;
+    app = a;
+    $("mode").addEventListener("click", () => app.run("edit.toggle"));
+    $("changes-open").addEventListener("click", () => app.run("changes.toggle"));
+    $("changes-close").addEventListener("click", () => toggleChanges(false));
+    $("field-edit").addEventListener("click", (e) => startEdit(e.currentTarget.dataset.key));
+    $("field-save").addEventListener("click", () => app.run("field.save"));
+    $("field-cancel").addEventListener("click", () => app.run("field.cancel"));
+  }, (e) => { document.body.textContent = "The app could not boot: " + e.message; });
 })();

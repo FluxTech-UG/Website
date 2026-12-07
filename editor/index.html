@@ -3,16 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="claude:search" content="A desktop editor for the FluxTech website. It shows the site with its usual look; a box of text is changed in place and saved to the site's text file.">
+<meta name="claude:search" content="A desktop editor for the FluxTech website. It shows the site with its usual look; hover a box of text, press Edit, change the words in place and save. A side panel lists the changes not yet on the web, each with a Revert.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="bar">
   <span class="bar__name">FluxTech website</span>
+  <button id="mode" class="btn" type="button" data-ctl="mode-toggle" aria-pressed="true">Editing text</button>
   <span id="frame-state" class="bar__state">loading the site</span>
+  <button id="changes-open" class="btn" type="button" data-ctl="changes-toggle" aria-expanded="false">Changes <b id="changes-count">0</b></button>
 </header>
 <main class="stage">
   <iframe id="site" class="site" title="The FluxTech website" data-ctl="site-frame"></iframe>
+  <div id="overlay" class="overlay">
+    <div id="hover-box" class="hover-box" hidden></div>
+    <button id="field-edit" class="chip" type="button" data-ctl="field-edit" hidden>Edit</button>
+    <div id="edit-bar" class="edit-bar" hidden>
+      <button id="field-save" class="btn btn--main" type="button" data-ctl="field-save">Save</button>
+      <button id="field-cancel" class="btn" type="button" data-ctl="field-cancel">Cancel</button>
+      <span id="edit-note" class="edit-note"></span>
+    </div>
+  </div>
+  <aside id="changes" class="changes" hidden>
+    <div class="changes__head">
+      <h2>Changes not yet on the web</h2>
+      <button id="changes-close" class="btn" type="button" data-ctl="changes-close">Close</button>
+    </div>
+    <p class="changes__hint">Each save is in the site's files on this Mac. Claude publishes them to flux-tech.de when you ask it to.</p>
+    <p id="changes-empty" class="changes__empty">No changes: the site here is the one on the web.</p>
+    <ol id="changes-list" class="changes__list"></ol>
+  </aside>
 </main>
 <script src="kit/build.js"></script>
 <script src="kit/feedback/tickets.js"></script>
