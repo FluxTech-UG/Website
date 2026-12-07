@@ -82,7 +82,14 @@
     const style = d.createElement("style");
     style.textContent = FRAME_CSS;
     d.head.appendChild(style);
-    if (app.feedback) app.feedback.attachKeys(w);     // f reaches feedback mode while the frame has focus
+    // f (and Escape while on) reach feedback mode while the frame has focus. Its own key
+    // hook (attachKeys) stands down in a document holding an open-looking aria-modal, and the
+    // site's video lightbox carries aria-modal="true" while hidden, so the key is passed here.
+    d.addEventListener("keydown", (e) => {
+      const fb = app.feedback;
+      if (!fb || editing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.key === "f" || (e.key === "Escape" && fb.on)) { e.preventDefault(); fb.toggle(e.key === "f" ? !fb.on : false); }
+    }, true);
     // The site's anchor handler records the section with history.pushState, which a srcdoc
     // document refuses (SecurityError: its URL is about:srcdoc), after the scroll it asked
     // for. The frame keeps no address, so that one refusal is let go; any other error is thrown.
