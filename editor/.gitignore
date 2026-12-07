@@ -1,0 +1,7 @@
+# The engine's socket and log, the last frame it wrote and the feedback tickets.
+.engine.sock
+.engine.log
+.frame.html
+.remote/
+.tickets.json
+__pycache__/

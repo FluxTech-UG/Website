@@ -1,0 +1,14 @@
+{
+  "name": "FluxTech Website Editor",
+  "page": "index.html",
+  "capabilities": {},
+  "permissions": ["full-access"],
+  "feedback": { "app": "website-editor", "project": "..", "tab": "editor" },
+  "engines": {
+    "main": { "argv": ["/Users/johntherrien/miniforge3/bin/python3", "-B", "engine.py"], "socket": ".engine.sock", "log": ".engine.log" }
+  },
+  "files": {
+    "main.js": "main.js",
+    "style.css": "style.css"
+  }
+}

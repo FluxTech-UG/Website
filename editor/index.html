@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="A desktop editor for the FluxTech website. It shows the site with its usual look; a box of text is changed in place and saved to the site's text file.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <span class="bar__name">FluxTech website</span>
+  <span id="frame-state" class="bar__state">loading the site</span>
+</header>
+<main class="stage">
+  <iframe id="site" class="site" title="The FluxTech website" data-ctl="site-frame"></iframe>
+</main>
+<script src="kit/build.js"></script>
+<script src="kit/feedback/tickets.js"></script>
+<script src="kit/feedback/feedback-mode.js"></script>
+<script src="kit/dialogs.js"></script>
+<script src="kit/engine.js"></script>
+<script src="kit/app.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
