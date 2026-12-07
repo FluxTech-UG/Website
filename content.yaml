@@ -10,8 +10,10 @@
 #   [link text](url)     →  <a href="url">link text</a>
 #   \n\n (blank line)    →  new <span class="p"> paragraph
 #
-# Keys match the element IDs in template.html.
-# Run `python build.py` after editing to regenerate index.html.
+# Keys match the {{key}} slots in sections/*.html (and the element IDs there).
+# John changes the text in the website editor app (editor/), which saves one
+# key at a time into this file and rebuilds index.html. A Claude session may
+# edit it directly, then runs `python3 build.py`.
 # ============================================================================
 
 # ---------------------------------------------------------------------------
