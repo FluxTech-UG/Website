@@ -105,9 +105,9 @@
     }
     d.addEventListener("mousemove", (e) => {
       if (!editMode || editing) return;
-      const f = e.target.closest && e.target.closest("ed-field");
-      if (f !== hovered) { hovered = f; place(); }
+      aim(e.target.closest ? e.target.closest("ed-field") : null);
     }, { passive: true });
+    d.addEventListener("mouseleave", () => aim(null));
     w.addEventListener("scroll", place, { passive: true });
     w.addEventListener("resize", place);
     d.addEventListener("keydown", (e) => {
@@ -146,10 +146,44 @@
     chip.hidden = false;
     chip.dataset.key = hovered.dataset.key;
     chip.style.left = Math.min(Math.max(b.right - chip.offsetWidth + 6, 4), W - chip.offsetWidth - 4) + "px";
-    chip.style.top = Math.min(Math.max(b.top - 8 - chip.offsetHeight, 4), H - chip.offsetHeight - 4) + "px";
+    // its lower edge on the box's top border: no gap to cross from the text to the button
+    chip.style.top = Math.min(Math.max(b.top - 4 - chip.offsetHeight, 4), H - chip.offsetHeight - 4) + "px";
   }
 
-  function endHover() { hovered = null; place(); }
+  // The hover holds steady: a box stays HOLD_MS after the pointer leaves it (time to reach its
+  // Edit button across any gap), another box takes over only after the pointer rests on it
+  // SWITCH_MS, and the button keeps its box while the pointer is on it. While a box shows, it
+  // follows its text every frame (reveals and the hero's motion move the text under it).
+  const HOLD_MS = 700, SWITCH_MS = 150;
+  let aimTimer = 0, aimed = null, onChip = false, follow = 0;
+
+  function aim(f) {
+    if (f === aimed) return;
+    aimed = f;
+    clearTimeout(aimTimer);
+    if (f === hovered) return;
+    if (!f) { if (!onChip) aimTimer = setTimeout(() => setHovered(null), HOLD_MS); return; }
+    aimTimer = setTimeout(() => setHovered(f), hovered ? SWITCH_MS : 0);
+  }
+
+  function setHovered(f) {
+    hovered = f;
+    place();
+    cancelAnimationFrame(follow);
+    if (f) {
+      const tick = () => { if (hovered !== f || editing) return; place(); follow = requestAnimationFrame(tick); };
+      follow = requestAnimationFrame(tick);
+    }
+  }
+
+  function chipHover(on) {
+    onChip = on;
+    clearTimeout(aimTimer);
+    if (on) aimed = hovered;
+    else { aimed = null; aimTimer = setTimeout(() => setHovered(null), HOLD_MS); }
+  }
+
+  function endHover() { clearTimeout(aimTimer); aimed = null; onChip = false; setHovered(null); }
 
   // ---- editing a field in place
 
@@ -166,6 +200,7 @@
     input.setAttribute("aria-label", "Text of " + key);
     const host = field.closest("[data-text]");
     editing = { key, field, input, html: field.innerHTML, host };
+    clearTimeout(aimTimer); aimed = null; onChip = false;   // the button hides now: no mouseleave will come
     field.replaceChildren(input);
     field.classList.add("ed-editing");
     if (host) host.classList.add("ed-host");
@@ -187,7 +222,7 @@
     if (host) host.classList.remove("ed-host");
     editing = null;
     $("edit-note").textContent = "";
-    place();
+    endHover();
     say("Editing: hover a box of text and press Edit");
   }
 
@@ -364,6 +399,8 @@
     $("changes-open").addEventListener("click", () => app.run("changes.toggle"));
     $("changes-close").addEventListener("click", () => toggleChanges(false));
     $("field-edit").addEventListener("click", (e) => startEdit(e.currentTarget.dataset.key));
+    $("field-edit").addEventListener("mouseenter", () => chipHover(true));
+    $("field-edit").addEventListener("mouseleave", () => chipHover(false));
     $("field-save").addEventListener("click", () => app.run("field.save"));
     $("field-cancel").addEventListener("click", () => app.run("field.cancel"));
   }, (e) => { document.body.textContent = "The app could not boot: " + e.message; });
