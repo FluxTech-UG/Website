@@ -122,7 +122,6 @@ Reduced-motion and no-JS visitors get the shown strength, static.
   `var(--flow-repeat)` in the size and repeat lists (the size list is required). The
   scroll-progress bar, the active nav underline and the dot-nav dots stay the plain
   `var(--grad)`. `head.html` names no grain: a new flow element uses the aliases.
-- The icon `<img>` URLs carry a cache tag (`?v=...`), changed whenever the icons are redrawn.
 - All images live in `assets/images/` with descriptive kebab-case names. Every `<img>` carries
   explicit `width`/`height` (intrinsic pixels) so reveals and late media don't cause layout
   shift (CLS).

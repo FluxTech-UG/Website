@@ -29,7 +29,8 @@ again; the test reads file times only, so a PNG whose time moved without a draw,
 a git checkout or a `touch`, reads as drawn). While one is owed, a plain build stops
 before `index.html` and names the rerun; `python3 build.py --icons` prints the lines
 for all nine (after a fluxstyle change). Send each line as its own command, then rerun
-`python3 build.py`.
+`python3 build.py`. The icon `<img>` URLs in `sections/` carry a cache tag (`?v=...`),
+changed whenever the icons are redrawn.
 
 ## Build Script Behavior
 
