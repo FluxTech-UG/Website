@@ -5,24 +5,21 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const frame = $("site");
-  const SECTION_NAMES = {
-    head: "Header", home: "Home", problem: "The Problem", solution: "The Solution", prototype: "Working Prototype",
-    businessmodel: "The Business Model", physicsengineering: "The Physics and Engineering", market: "The Market",
-    team: "The Team", status: "Where We Stand", closing: "Footer",
-  };
   // The frame's own look for a field being edited: the textarea takes the box's typography.
+  // It runs inside the site's document, whose :root holds fluxstyle's brand tokens.
   const FRAME_CSS = `
     ed-field.ed-editing { display: block; }
     .ed-input { display: block; width: 100%; box-sizing: border-box; margin: 0; padding: 2px 4px; border: 0;
       font: inherit; letter-spacing: inherit; line-height: inherit; text-transform: inherit; text-align: inherit;
       color: inherit; -webkit-text-fill-color: currentColor; background: rgba(255, 255, 255, 0.55);
-      outline: 2px solid #007fad; outline-offset: 3px; border-radius: 4px; resize: none; overflow: hidden;
-      white-space: pre-wrap; caret-color: #1a1d21; }
-    .ed-input.ed-plain { color: #1a1d21; background: rgba(255, 255, 255, 0.94); }
+      outline: 2px solid var(--c-teal); outline-offset: 3px; border-radius: 4px; resize: none; overflow: hidden;
+      white-space: pre-wrap; caret-color: var(--c-ink); }
+    .ed-input.ed-plain { color: var(--c-ink); background: rgba(255, 255, 255, 0.94); }
     .ed-host::before { visibility: hidden; }
     .ed-host .side { visibility: hidden; }`;
 
   let app = null;
+  let brand = null;                // {css, grad: {angle, stops}} from the engine (brand.tokens)
   let editMode = true;
   let fields = new Map();          // key -> {key, kind, where, value}
   let shownSha = null;
@@ -230,7 +227,7 @@
       head.className = "change__head";
       const where = document.createElement("span");
       where.className = "change__where";
-      where.textContent = (SECTION_NAMES[it.section] || it.section || "Not on the page") + " (" + it.key + ")";
+      where.textContent = it.where + " (" + it.key + ")";
       const show = button("Show", "change-show", () => showField(it.key));
       const revert = button("Revert", "change-revert", () => revertField(it.key));
       revert.disabled = it.published === null;
@@ -264,7 +261,7 @@
   function showField(key) {
     const el = doc().querySelector(`ed-field[data-key="${CSS.escape(key)}"]`) || doc().getElementById(key);
     if (!el) { app.status(key + " is not on the page.", true); return; }
-    const top = (el.getBoundingClientRect().top || el.parentElement.getBoundingClientRect().top) + win().scrollY - frame.clientHeight / 3;
+    const top = boxOf(el).top + win().scrollY - frame.clientHeight / 3;
     win().scrollTo({ top: Math.max(0, top), behavior: "instant" });
   }
 
@@ -307,15 +304,33 @@
     return { fields: [...found], scroll: Math.round(win().scrollY), mode: editMode ? "edit" : "view" };
   }
 
+  // The Dock icon: a white plate with three gradient lines and the ink pen. The kit draws it
+  // at boot, before the engine is reached, as the plate alone; useBrand draws it whole once
+  // the brand tokens have come.
   function drawIcon(ctx, s) {
-    const g = ctx.createLinearGradient(0, s, s, 0);
-    g.addColorStop(0.18, "#0a6fe6"); g.addColorStop(1, "#b5f200");
     ctx.fillStyle = "#ffffff";
     ctx.beginPath(); ctx.roundRect(s * 0.06, s * 0.06, s * 0.88, s * 0.88, s * 0.2); ctx.fill();
+    if (!brand) return;
+    const g = ctx.createLinearGradient(0, s, s, 0);
+    for (const [at, hex] of brand.grad.stops) g.addColorStop(at, hex);
     ctx.fillStyle = g;
     for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.roundRect(s * 0.2, s * (0.24 + i * 0.18), s * (i === 2 ? 0.4 : 0.6), s * 0.09, s * 0.045); ctx.fill(); }
-    ctx.fillStyle = "#1a1d21";
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--c-ink").trim();
     ctx.beginPath(); ctx.moveTo(s * 0.62, s * 0.78); ctx.lineTo(s * 0.8, s * 0.6); ctx.lineTo(s * 0.86, s * 0.66); ctx.lineTo(s * 0.68, s * 0.84); ctx.lineTo(s * 0.6, s * 0.86); ctx.closePath(); ctx.fill();
+  }
+
+  // fluxstyle's brand tokens for this page (the site's frame carries its own), then the
+  // whole Dock icon.
+  async function useBrand(desktop) {
+    brand = await app.call("brand.tokens", {});
+    const style = document.createElement("style");
+    style.id = "brand-tokens";
+    style.textContent = brand.css;
+    document.head.prepend(style);
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    drawIcon(cv.getContext("2d"), 256);
+    if (desktop && desktop.app && desktop.app.dock) await desktop.app.dock.setIcon(cv.toDataURL("image/png"));
   }
 
   KitApp.boot({
@@ -337,6 +352,7 @@
     start: async (desktop, a) => {
       app = a;
       a.useEngine(await KitEngine.connect({ desktop, engine: KIT_BUILD.engines.main }));
+      await useBrand(desktop);
       a.on("content.changed", (d) => refresh(d.sha).catch((e) => app.status(e.message, true)));
       await showSite(false);
       await showChanges();

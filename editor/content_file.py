@@ -54,7 +54,10 @@ def emit(key, value, style):
     lines, else a double-quoted scalar. Answers (text, style)."""
     if style == "|" or "\n" in value:
         lines = value.split("\n")
-        head = f"{key}: |2" if lines[0].startswith(" ") else f"{key}: |"
+        # YAML reads a block's indent from its first non-empty line: one that starts with
+        # a space needs the indent written out
+        first = next(line for line in lines if line)
+        head = f"{key}: |2" if first.startswith(" ") else f"{key}: |"
         return "\n".join([head] + [("  " + line) if line else "" for line in lines]), "|"
     return f"{key}: {json.dumps(value, ensure_ascii=False)}", '"'
 

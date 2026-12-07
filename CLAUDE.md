@@ -94,23 +94,26 @@ Website Editor". John sees the site with its usual look, hovers a box of text, p
 types in the box in its own typography and saves (Save, Cmd-S; Cancel, Escape). Edit mode
 takes every click inside the site, so links and the video lightbox stay still while editing;
 the bar's Editing text button (Cmd-E) switches to Viewing, where the site behaves as on the
-web. The Changes drawer lists every key whose text differs from the published `content.yaml`
-(at the checkout's upstream, `@{u}`), old and new, each with Revert; Claude publishes on request.
+web. The Changes drawer lists every key whose rendered text differs from the published
+`content.yaml` (at the checkout's upstream, `@{u}`), under its section's title (the text of
+the key in the section's `data-text` slot; Header and Footer from the engine's
+`UNTITLED_SECTIONS`), old and new, each with Revert; Claude publishes on request.
 
 - **One renderer.** The engine (`editor/engine.py`, Python) renders every page it shows with
   `build.py`'s library functions from `content.yaml` as it is on disk: `render(content,
   template, fields=True)` wraps each text slot in `<ed-field data-key="...">` (laid out as
-  `display: contents`); attribute slots (a title's `data-text`) take the plain value, so the
-  3D sides follow an edit after the save's re-render. The frame is a `srcdoc` document: the
+  `display: contents`); an attribute slot (a title's `data-text`) takes the value's plain
+  text (`build.plain_text`: tags stripped) with quotes and ampersands escaped, so the 3D sides
+  follow an edit after the save's re-render. The frame is a `srcdoc` document: the
   engine inlines fluxstyle's font faces, every `assets/images` file and the remote video poster
   as data: URLs (the app's content rules load nothing from other hosts).
-- **The field registry** is `build.field_registry()`: each key with its kind (`text`, the one
-  kind so far) and where its slots sit. It is the seam for later kinds (images, sections,
-  styles): a new kind is a new registry entry kind and its own editor in the page.
+- **The field registry** is `build.field_registry()`: each key with its kind (`text`) and
+  where its slots sit.
 - **A save** (`field.save {key, value}`) splices that key's entry into the text of
   `content.yaml` (`editor/content_file.py`; comments and every other key's bytes kept), parses
   the result and refuses it, writing nothing, unless that key holds the new value and every
-  other key is unchanged. A `FORBIDDEN_PHRASES` hit is refused in plain words in the page; a
+  other key is unchanged; a value typed back to the published text takes the published entry
+  byte for byte. A `FORBIDDEN_PHRASES` hit is refused in plain words in the page; a
   render equal to the current one writes nothing; then `content.yaml` and `index.html` are
   written (`build.build_site`) and every page gets `content.changed` and re-renders at the same
   scroll. `field.revert {key}` puts the key's published entry back, byte for byte.
@@ -121,7 +124,8 @@ web. The Changes drawer lists every key whose text differs from the published `c
 - **Build and publish** from the main checkout (the build writes the engine's absolute folder
   into the app): `../../universal-tools/desktop-apps/kit/app build editor`, then the Artifact
   tool with `dist/publish.json`, as the kit's `docs/build-and-publish.md` says; the URL goes
-  into `app.json`'s `artifact`. Try it in a browser on the engine's HTTP door:
+  into `app.json`'s `artifact`. The outer page takes fluxstyle's brand tokens from the engine
+  (`brand.tokens`) and the frame has them in the site's own `:root`. Try it in a browser on the engine's HTTP door:
   `editor/engine.py --http 0 --port-file F --page editor/dist`.
 - **Commands for agents**: `editor/engine.py call fields.list`, `call changes.list`,
   `call field.save key=K value=...`, `call field.revert key=K`.

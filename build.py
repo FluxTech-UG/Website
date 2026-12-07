@@ -31,6 +31,7 @@ and exits.
 """
 
 import argparse
+import html as html_lib
 import json
 import os
 import re
@@ -122,6 +123,7 @@ class ForbiddenPhrase(BuildError):
 # value (a section title's data-text, which draws its 3D sides).
 PLACEHOLDER = re.compile(r'\{\{([^}]+)\}\}')
 ATTRIBUTE_OPEN = re.compile(r'([\w:-]+)\s*=\s*"[^"]*$')
+TAG = re.compile(r"<[^>]*>")
 
 # The editor's field marker (render with fields=True): each text slot wrapped in
 # <ed-field data-key="key">, which the editor's frame lays out as display: contents.
@@ -384,6 +386,12 @@ def forbidden_phrase_hits(content):
     return hits
 
 
+def plain_text(value):
+    """A content value as plain text: processed (process_value), its tags stripped and its
+    entities read back, so `**The** "Problem" & x` gives `The "Problem" & x`."""
+    return html_lib.unescape(TAG.sub("", process_value(value)))
+
+
 def find_template_placeholders(template):
     """Return all {{key}} placeholders found in template."""
     return set(PLACEHOLDER.findall(template))
@@ -404,7 +412,7 @@ def slot_context(text, pos):
 
 def field_registry():
     """The site's editable fields, {key: {"key", "kind", "where"}} in page order: each key's
-    kind (`text`, the one kind the editor has so far) and where its slots sit in sections/
+    kind (`text`) and where its slots sit in sections/
     ([{"section", "context"}], context "text" or the attribute's name). The editor shows one
     box per field, so a key with no text slot, or with more than one, is refused."""
     fields = {}
@@ -437,16 +445,20 @@ def validate(content, template):
 
 
 def render(content, template, fields=False):
-    """The site's HTML: each {{key}} in the brand-injected template replaced by its
-    processed value. With ``fields`` (the editor's edit view) each slot in element text is
-    wrapped in the field marker <ed-field data-key="key">; a slot in an attribute takes the
-    value alone either way, so a section title's data-text copy follows its text."""
+    """The site's HTML: each {{key}} in the brand-injected template replaced by its value.
+    A slot in element text takes the processed value (process_value); with ``fields`` (the
+    editor's edit view) it is wrapped in the field marker <ed-field data-key="key">. A slot
+    in an attribute value (a section title's data-text, which draws its 3D sides) takes the
+    plain text (plain_text) with quotes and ampersands escaped, so it holds no tag and a
+    quote cannot end the attribute."""
     def fill(m):
         key = m.group(1)
         if key not in content:
             raise BuildError(f"{{{{{key}}}}} has no content key; validate refuses it first")
+        if slot_context(template, m.start()) != "text":
+            return html_lib.escape(plain_text(content[key]), quote=True)
         html = process_value(content[key])
-        if fields and slot_context(template, m.start()) == "text":
+        if fields:
             return f'<{FIELD_TAG} {FIELD_KEY_ATTR}="{key}">{html}</{FIELD_TAG}>'
         return html
     return PLACEHOLDER.sub(fill, template)

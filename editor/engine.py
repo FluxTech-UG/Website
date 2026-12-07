@@ -2,17 +2,18 @@
 
 Every page the editor shows is rendered by build.py's own functions from content.yaml as
 it is on disk at the call (build.render; with edit, each text field wrapped in its
-<ed-field data-key> marker), then given three adaptations for the app window, nothing
-else changed: the Google Fonts <link> becomes fluxstyle's inline @font-face rules (the
-same families and weights as data: URLs, so the faces load under the app's content rules
-and in `shot`); every `assets/images/...` reference becomes a data: URL (the frame is a
+<ed-field data-key> marker), then adapted for the app window in four ways: the Google
+Fonts <link> becomes fluxstyle's inline @font-face rules (the same families and weights as
+data: URLs, so the faces load under the app's content rules and in `shot`), followed by
+FIELD_CSS, which lays the field marker out as if it were not there; every `assets/images/...` reference becomes a data: URL (the frame is a
 srcdoc document, which has no folder to resolve a relative path against); and every
 remote <img> (the video poster) is fetched once and inlined the same way, since the app's
 content rules load no image from another host. A remote image that cannot be fetched is
 named in the reply's `faults`, which the page says.
 
 A save (`field.save`, `field.revert`) is `apply`: the new file text is made in memory
-(content_file splices that one key's entry), parsed and refused unless that key holds
+(content_file splices that one key's entry; a value typed back to the published text
+takes the published entry byte for byte, as a revert does), parsed and refused unless that key holds
 the new value and every other key is unchanged; then the forbidden phrases, then an
 unchanged render writes nothing; then content.yaml and index.html are written
 (build.build_site) and `content.changed` is sent to every page.
@@ -56,6 +57,9 @@ REMOTE_IMG = re.compile(r'(<img\b[^>]*?\bsrc=")(https://[^"]+)(")')
 # The field marker lays out as if it were not there; the editor's own looks are the page's.
 FIELD_CSS = f"<style>{build.FIELD_TAG} {{ display: contents; }}</style>\n"
 SAVING = threading.Lock()
+# The page's two parts that carry no section title (no data-text slot): their names in the
+# changes drawer. A section with neither a title nor a name here is refused.
+UNTITLED_SECTIONS = {"head": "Header", "closing": "Footer"}
 
 
 # ---- the frame
@@ -162,10 +166,13 @@ def apply(ctx, key, new_text, expected):
     site it renders differs; then rebuild index.html. Called under SAVING."""
     old_text, old, _ = read_content()
     new = parse(new_text)
-    others_same = set(new) == set(old) and all(new[k] == old[k] for k in old if k != key)
-    if not others_same or new.get(key) != expected:
-        raise CallError("splice_refused", f"the save of {key} would change more than that text, "
-                        "or not to what was typed; nothing was written")
+    others = sorted(k for k in set(new) | set(old) if k != key and new.get(k) != old.get(k))
+    if others:
+        raise CallError("splice_refused", f"the save of {key} would also change {others}; "
+                        "nothing was written")
+    if new.get(key) != expected:
+        raise CallError("splice_refused", f"the text for {key} would read back from content.yaml "
+                        f"as {new.get(key)!r}, not as typed ({expected!r}); nothing was written")
     tpl = template()
     try:
         build.validate(new, tpl)
@@ -208,23 +215,28 @@ def site_frame(args, ctx):
 def fields_list(args, ctx):
     _, content, sha = read_content()
     try:
+        build.validate(content, template())
         registry = build.field_registry()
     except build.BuildError as e:
         raise CallError("build_refused", str(e))
-    return {"sha": sha, "fields": [dict(f, value=shown(content[k])) for k, f in registry.items()
-                                   if k in content]}
+    return {"sha": sha, "fields": [dict(f, value=shown(content[k])) for k, f in registry.items()]}
 
 
 def field_save(args, ctx):
     key, value = args["key"], args["value"].replace("\r\n", "\n").rstrip()
     if not value:
         raise CallError("bad_args", f"{key} cannot be empty: a box with no text would vanish from the site")
+    _, pub_text = published()
+    pub = parse(pub_text)
     with SAVING:
         text, content, _ = read_content()
         if key not in content:
             raise CallError("missing", f"content.yaml has no key {key}")
         try:
-            new_text, expected = content_file.splice(text, key, value)
+            if key in pub and shown(pub[key]) == value:
+                new_text, expected = content_file.splice_entry(text, key, pub_text), pub[key]
+            else:
+                new_text, expected = content_file.splice(text, key, value)
         except content_file.SpliceError as e:
             raise CallError("splice_refused", str(e))
         return apply(ctx, key, new_text, expected)
@@ -245,16 +257,55 @@ def field_revert(args, ctx):
         return apply(ctx, key, new_text, pub[key])
 
 
+def section_titles(registry, content):
+    """{section: the name the changes drawer shows}: the plain text of the key in the
+    section's data-text slot (its title), else its UNTITLED_SECTIONS name."""
+    titles = {}
+    for name in build.SECTION_ORDER:
+        keys = [k for k, f in registry.items()
+                if any(w["section"] == name and w["context"] == "data-text" for w in f["where"])]
+        if len(keys) > 1:
+            raise CallError("internal", f"the section {name} holds {len(keys)} titles (data-text slots): {keys}")
+        if keys:
+            titles[name] = build.plain_text(content[keys[0]])
+        elif name in UNTITLED_SECTIONS:
+            titles[name] = UNTITLED_SECTIONS[name]
+        else:
+            raise CallError("internal", f"the section {name} has no title (data-text slot) and no name "
+                            "in UNTITLED_SECTIONS")
+    return titles
+
+
 def changes_list(args, ctx):
     ref, pub_text = published()
     pub = parse(pub_text)
     _, content, sha = read_content()
-    where = {k: f["where"][0]["section"] for k, f in build.field_registry().items()}
-    items = [{"key": k, "section": where.get(k), "published": shown(pub[k]) if k in pub else None,
+    try:
+        build.validate(content, template())
+        registry = build.field_registry()
+    except build.BuildError as e:
+        raise CallError("build_refused", str(e))
+    titles = section_titles(registry, content)
+
+    def where(k):
+        if k not in registry:
+            return "Not on the page"
+        return titles[registry[k]["where"][0]["section"]]
+
+    def differs(k):
+        if k not in pub or k not in content:
+            return True
+        return build.process_value(pub[k]) != build.process_value(content[k])
+
+    items = [{"key": k, "where": where(k), "published": shown(pub[k]) if k in pub else None,
               "current": shown(content[k]) if k in content else None}
-             for k in list(content) + [k for k in pub if k not in content]
-             if pub.get(k) != content.get(k)]
+             for k in list(content) + [k for k in pub if k not in content] if differs(k)]
     return {"ref": ref, "sha": sha, "items": items}
+
+
+def brand_tokens(args, ctx):
+    angle, stops = fluxstyle.gradient_stops()
+    return {"css": fluxstyle.brand_css(), "grad": {"angle": angle, "stops": [list(s) for s in stops]}}
 
 
 TABLE = {
@@ -266,8 +317,11 @@ TABLE = {
                    "index.html", "args": {"key": "string", "value": "string"}, "mutates": True},
     "field.revert": {"run": field_revert, "summary": "Put one field back to its published text (content.yaml "
                      "at the upstream)", "args": {"key": "string"}, "mutates": True},
-    "changes.list": {"run": changes_list, "summary": "Every key whose text differs from the published "
-                     "content.yaml (at the upstream)", "args": {}, "mutates": False},
+    "changes.list": {"run": changes_list, "summary": "Every key whose rendered text differs from the "
+                     "published content.yaml (at the upstream), with the title of its section",
+                     "args": {}, "mutates": False},
+    "brand.tokens": {"run": brand_tokens, "summary": "fluxstyle's brand :root tokens (CSS) and the --grad "
+                     "stops, for the editor's own page", "args": {}, "mutates": False},
     **ticket_commands(store=os.path.join(HERE, ".tickets.json"), app="website-editor", project=REPO),
 }
 
