@@ -32,16 +32,10 @@ flux-tech.de/
     └── images/            # Logo, headshots, IEA chart, partner logos, icons, diagrams
 ```
 
-`sections/*.html` are HTML partials with text replaced by `{{key}}` placeholders. They
-contain all CSS, JS, layout, and image references. `build.py` concatenates them in a defined
-order (`SECTION_ORDER` list in `build.py`) to form the full template, then performs
-placeholder replacement from `content.yaml`.
-
-- To edit a section's structure or styling, edit `sections/<name>.html` (markup) and the
-  inline `<style>` in `sections/head.html` (CSS).
+- A section's markup is `sections/<name>.html`; its CSS is the inline `<style>` in
+  `sections/head.html`.
 - CDN script tags can be added to any section partial or to `sections/head.html`.
-- Section order (which is also the on-page scroll order) is the `SECTION_ORDER` list in
-  `build.py`.
+- The on-page scroll order is the `SECTION_ORDER` list in `build.py`.
 - If you add a section, update `SECTION_ORDER`, add the matching links to the top nav **and**
   the dot-nav in `head.html`, and add it to the `SECTION_IDS` array in the `closing.html`
   scroll-spy JS.

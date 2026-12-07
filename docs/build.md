@@ -60,7 +60,7 @@ any working folder (`python3 <repo>/build.py`).
 
 ## Screenshots of the page
 
-Screenshots of this page (`shot`): the built page's Google Fonts `<link>` cannot load from
+The built page's Google Fonts `<link>` cannot load from
 the sandbox and `shot` refuses a page whose stylesheet or font does not load, so a capture is
 taken of the screenshot copy, `index.shot.html`: the built page with its web-font links
 removed and nothing else changed, written beside `index.html` (so its relative asset paths
