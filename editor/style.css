@@ -9,6 +9,11 @@
   --accent: var(--c-teal);
   --bar-h: 44px;
 }
+/* The chrome is light whatever the system's look, the kit's gate, bar and status line too: they
+   draw in system colours (CanvasText), which a dark system turns white on this white ground.
+   Before the engine sends the brand tokens (outside the app, the install gate) --ink is unset
+   and the text takes CanvasText, dark under this scheme. */
+:root, html #kit-gate, html #kit-chrome, html #kit-bar { color-scheme: light; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
