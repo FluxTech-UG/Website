@@ -6,30 +6,21 @@ images, a new section.
 ## Architecture
 
 ```
-flux-tech.de/
-├── CLAUDE.md              # The overview
-├── content.yaml           # Source of truth for all site text
-├── build.py               # Assembles sections → injects YAML content → writes index.html
-├── sections/              # Hand-authored HTML partials
-│   ├── head.html          # <head> + inline CSS (the whole stylesheet) + opening <body>,
-│   │                      #   SVG defs, skip link, scroll-progress bar, sticky header nav,
-│   │                      #   side dot-nav, and the opening <main> tag
-│   ├── home.html          # #home: hero (logo, tagline, pitch-video button, partners)
-│   ├── problem.html       # #problem (incl. IEA chart figure)
-│   ├── solution.html      # #solution
-│   ├── prototype.html     # #prototype: copy + video thumbnail (opens shared lightbox)
-│   ├── businessmodel.html # #businessmodel (3-card grid)
-│   ├── physicsengineering.html # #physicsengineering: numbered walkthrough of 6 steps
-│   ├── market.html        # #market (3-card grid with icons)
-│   ├── team.html          # #team (member cards)
-│   ├── status.html        # #status: where the company stands now + contact
-│   └── closing.html       # Closes </main>, site footer + credits, back-to-top, shared video
-│                          #   lightbox, and ALL the page JS (scroll-spy, reveal, nav, etc.)
-├── index.html             # Built output, served by GitHub Pages. NEVER edit directly
-├── editor/                # The website editor, John's desktop app for the text
-├── .gitignore             # The icon pages (assets/images/*.png.html), index.shot.html, __pycache__/
-└── assets/
-    └── images/            # Logo, headshots, IEA chart, partner logos, icons, diagrams
+sections/
+├── head.html          # <head> + inline CSS (the whole stylesheet) + opening <body>,
+│                      #   SVG defs, skip link, scroll-progress bar, sticky header nav,
+│                      #   side dot-nav, and the opening <main> tag
+├── home.html          # #home: hero (logo, tagline, pitch-video button, partners)
+├── problem.html       # #problem (incl. IEA chart figure)
+├── solution.html      # #solution
+├── prototype.html     # #prototype: copy + video thumbnail (opens shared lightbox)
+├── businessmodel.html # #businessmodel (3-card grid)
+├── physicsengineering.html # #physicsengineering: numbered walkthrough of 6 steps
+├── market.html        # #market (3-card grid with icons)
+├── team.html          # #team (member cards)
+├── status.html        # #status: where the company stands now + contact
+└── closing.html       # Closes </main>, site footer + credits, back-to-top, shared video
+                       #   lightbox, and ALL the page JS (scroll-spy, reveal, nav, etc.)
 ```
 
 - A section's markup is `sections/<name>.html`; its CSS is the inline `<style>` in
@@ -109,12 +100,11 @@ Reduced-motion and no-JS visitors get the shown strength, static.
 
 ## Conventions
 
-- Fonts: Poppins (headings, gradient text, nav, numbers) and Source Code Pro (body).
-- Brand palette and type tokens come from `fluxstyle` (`fluxstyle/fluxstyle/brand/tokens.css`),
-  injected into `head.html`'s `<style>` at build time as the brand `:root`, never hand-typed
-  here. The blue-to-lime `--grad` gradient, the solid teal and green accents, ink, highlight,
-  and the Poppins/Source Code Pro stacks all live there; this repo adds only site-layout
-  tokens and the `var(--c-*)` references that use them.
+- Fonts: Poppins (headings, gradient text, nav, numbers) and Source Code Pro (body text,
+  `.prose`).
+- The blue-to-lime `--grad` gradient, the solid teal and green accents, ink, highlight and
+  the font stacks are fluxstyle's (`fluxstyle/fluxstyle/brand/tokens.css`), injected into
+  `head.html`'s `<style>` as the brand `:root`; this repo uses them through `var(--c-*)`.
 - The flow fill lies between any veil and `var(--grad)` on the hero line (face and
   sides), the section-heading faces, `.btn--primary`, `.step__num`, `.video-thumb__play`
   and the disc icons: a box as `background: var(--flow-fill), var(--grad)`, lettering as
@@ -139,7 +129,6 @@ neutral at the seam between lines (so a descender crossing it takes no strip of 
 line's highlight). A section title's sides are its `::before`, two fading `text-shadow`
 steps drawn from a `data-text` copy of the same content key (the build fills both), so a
 new section heading carries `data-text="{{key}}"` and the `.face` span or it renders flat.
-Body text (`.prose`) uses Source Code Pro.
 
 The hero line's sides are `.side` spans the hero script in `closing.html` (its own script
 block) inserts behind the face, each wrapping a span with the text of `data-text` that
@@ -164,9 +153,8 @@ the script the hero shows the face alone.
 
 ### Logo
 
-Three transparent SVGs single-sourced in `fluxstyle` and copied into
-`assets/images/` by `build.py` (`fluxstyle.logo_path()`); derived from one master lockup
-(gradient icon over wordmark):
+Three transparent SVGs single-sourced in `fluxstyle` (`docs/build.md`), derived from one
+master lockup (gradient icon over wordmark):
 
 - `logo-fluxtech.svg`: full stacked lockup (copied in, not placed on the page at present).
 - `logo-fluxtech-icon.svg`: gradient icon only → **hero** mark, **header** mark, **Status**

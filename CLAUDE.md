@@ -18,7 +18,8 @@ Single-page marketing site for FluxTech, hosted on GitHub Pages: a hand-authored
   directly; manual edits are overwritten on the next build.
 - John changes the copy in the website editor, which writes `content.yaml` and a rebuilt
   `index.html` in the main checkout. A Claude session publishes on request: it reads the
-  editor's changes (`git diff content.yaml`, or the app's changes list), commits
+  editor's changes (`git diff content.yaml`, or the app's changes list:
+  `editor/engine.py call changes.list`), commits
   `content.yaml` and `index.html` and pushes; GitHub Pages serves the updated `index.html`. A
   Claude session may also edit `content.yaml` directly and run `python3 build.py`.
 - The brand comes from `fluxstyle` at build time: tokens, flow fill, web fonts, paper
@@ -49,7 +50,8 @@ Single-page marketing site for FluxTech, hosted on GitHub Pages: a hand-authored
 - Any file under `sections/` or `assets/images/` (markup, CSS, page JS, images, a new
   section): `docs/page.md`.
 - `content.yaml` by hand (inline formatting, paragraphs, keys): `docs/content.md`.
-- `build.py`, the flow-fill settings, the icons, or a `shot` of the page: `docs/build.md`.
+- A build after a change in `fluxstyle` or of the flow-fill settings, an edit of `build.py`,
+  an icon redraw, or a `shot` of the page: `docs/build.md`.
 - `editor/`, the website editor app: `docs/editor.md`.
 
 ## Shared rules

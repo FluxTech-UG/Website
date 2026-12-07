@@ -34,11 +34,10 @@ changed whenever the icons are redrawn.
 
 ## Build Script Behavior
 
-`build.py` assembles the full template by concatenating `sections/*.html` partials in
-`SECTION_ORDER`, processes markdown formatting (bold → italic → highlight → links, in that
-order), wraps `\n\n`-separated paragraphs in `<span class="p">` tags, and replaces
-`{{element_id}}` tokens to produce `index.html`. It validates that every YAML key has a
-matching placeholder (and errors on orphaned placeholders).
+Markdown formatting is processed bold → italic → highlight → links, in that order;
+`\n\n`-separated paragraphs are wrapped in `<span class="p">` tags; `{{element_id}}` tokens
+are replaced. Every YAML key needs a matching placeholder, and an orphaned placeholder is an
+error.
 Its steps are also a library (`validate`, `render`, `field_registry`, `owed_icons`,
 `build_site`, `write_text`) that prints nothing and refuses with `BuildError`
 (`ForbiddenPhrase` for the patent words); the command line prints and exits, and the editor's
@@ -50,10 +49,8 @@ engine calls the same functions.
 python3 build.py              # Build index.html, or print the jobs block of the icons to draw
 python3 build.py --icons      # The shot lines for all nine icons (after a fluxstyle change)
 python3 build.py --html-only  # The same as a plain run (the family's callers name the flag)
-python3 build.py --check      # Dry run: validate YAML keys match template placeholders
-                              # and block copy holding a FORBIDDEN_PHRASES entry (build.py):
-                              # patent wording that is false until the filing exists
-python3 build.py --shot-copy  # Also write index.shot.html, the copy without web fonts for shot
+python3 build.py --check      # Dry run: the key check and the FORBIDDEN_PHRASES check
+python3 build.py --shot-copy  # Also write index.shot.html (Screenshots of the page, below)
 ```
 
 `build.py` reads its inputs and writes its outputs beside itself, so it runs the same from
