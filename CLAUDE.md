@@ -1,7 +1,9 @@
 # FluxTech Website: flux-tech.de
 
 Single-page marketing site for FluxTech, hosted on GitHub Pages: a hand-authored
-**continuous-scroll** page maintained via a content pipeline.
+**continuous-scroll** page maintained via a content pipeline. The GitHub repo
+`FluxTech-UG/Website` is public: every commit, including `content.yaml` and the editor, is
+readable by anyone.
 
 - `content.yaml`: the single source of truth for all visible text.
 - `sections/*.html`: hand-authored HTML partials with `{{key}}` placeholders; they hold all
